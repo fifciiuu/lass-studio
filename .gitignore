@@ -1,0 +1,10 @@
+# Dev & agent files
+.agent/
+.agents/
+.impeccable/
+tests/
+node_modules/
+PRODUCT.md
+DESIGN.md
+.DS_Store
+Thumbs.db
