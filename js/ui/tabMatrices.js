@@ -8,23 +8,19 @@
   "use strict";
 
   const MODES = Object.freeze([
-    { id: "combination", label: "Linear Combination" },
-    { id: "multiply", label: "Product Comparison" },
-    { id: "power", label: "Matrix Powers" },
-    { id: "classify", label: "Transpose & Classes" },
-    { id: "identity", label: "Identity Matrix" }
+    { id: "combination", label: "Linear Combination" }, { id: "multiply", label: "Product Comparison" },
+    { id: "power", label: "Matrix Powers" }, { id: "classify", label: "Transpose & Classes" }, { id: "identity", label: "Identity Matrix" }
   ]);
   const SEND_TARGETS = Object.freeze([
     { id: "matrices", label: "Matrices", squareOnly: false },
-    { id: "gaussJordan", label: "Gauss-Jordan", squareOnly: false },
-    { id: "determinants", label: "Determinants", squareOnly: true }
+    { id: "gaussJordan", label: "Gauss-Jordan", squareOnly: false }, { id: "determinants", label: "Determinants", squareOnly: true }
   ]);
 
   /** @type {Record<string, any>} */
   const st = {
-    mounted: false, mode: "multiply", combOp: "+", presetIdx: 0, hasSolved: false, pipeChoice: "AB",
-    inputA: null, inputB: null, rail: null, expStepper: null, idStepper: null, cInput: null, dInput: null,
-    plusOpBtn: null, minusOpBtn: null, combParamsEl: null, powerParamsEl: null, idParamsEl: null, idNoteEl: null,
+    mounted: false, mode: "multiply", combOp: "+", presetIdx: 0, edited: false, hasSolved: false, pipeChoice: "AB",
+    panelEl: null, inputA: null, inputB: null, rail: null, expStepper: null, idStepper: null, cInput: null, dInput: null,
+    plusOpBtn: null, minusOpBtn: null, combParamsEl: null, powerParamsEl: null, idParamsEl: null, idNoteEl: null, editHintEl: null,
     dockCard: null, dockBadgeSlot: null, staleBanner: null, resultGrid: null, sendBar: null, modeButtons: {}, pipeCandidates: []
   };
 
@@ -76,23 +72,24 @@
     return scroll;
   }
 
-  /** Non-exclusive class tag pills via matrices.classifyMatrix(M). @param {any[][]} M */
+  /** Non-exclusive class tag pills with rich pastel semantic stationery tints. @param {any[][]} M */
   function renderClassTags(M) {
     const tags = root.LASS.matrices.classifyMatrix(M), row = el("div", "lass-class-tags");
     if (tags.length === 0) { row.appendChild(el("span", "lass-class-tag lass-class-tag-muted", "General Rectangular Matrix")); return row; }
-    for (let i = 0; i < tags.length; i++) row.appendChild(el("span", tags[i] === "Identity" ? "lass-class-tag lass-class-tag-matcha" : "lass-class-tag", tags[i]));
+    for (let i = 0; i < tags.length; i++) {
+      const t = tags[i], cls = t === "Identity" ? "lass-class-tag lass-class-tag-matcha" : t === "Symmetric" ? "lass-class-tag lass-class-tag-wisteria"
+        : (t === "Upper Triangular" || t === "Lower Triangular") ? "lass-class-tag lass-class-tag-honey" : t === "Zero" ? "lass-class-tag lass-class-tag-muted" : "lass-class-tag";
+      row.appendChild(el("span", cls, t));
+    }
     return row;
   }
-
   function clearAllErrors() {
     if (st.inputA) st.inputA.clearErrors();
     if (st.inputB) st.inputB.clearErrors();
     if (st.cInput) st.cInput.classList.remove("lass-cell-error");
     if (st.dInput) st.dInput.classList.remove("lass-cell-error");
   }
-  function markStale() {
-    if (st.hasSolved && st.dockCard && st.staleBanner) { st.dockCard.classList.add("is-stale"); st.staleBanner.hidden = false; }
-  }
+  function markStale() { if (st.hasSolved && st.dockCard && st.staleBanner) { st.dockCard.classList.add("is-stale"); st.staleBanner.hidden = false; } }
   /** @param {boolean} pulse */
   function clearStale(pulse) {
     if (!st.dockCard || !st.staleBanner) return;
@@ -100,7 +97,7 @@
     if (pulse) { st.dockCard.classList.remove("lass-solve-pulse"); void st.dockCard.offsetWidth; st.dockCard.classList.add("lass-solve-pulse"); }
   }
   function onUserEdit() {
-    clearAllErrors();
+    clearAllErrors(); st.edited = true; if (st.rail) st.rail.captionEl.textContent = "Custom";
     if (root.LASS && root.LASS.main) root.LASS.main.clearToast();
     if (root.LASS && root.LASS.timelineStage && typeof root.LASS.timelineStage.stop === "function") root.LASS.timelineStage.stop();
     markStale();
@@ -110,21 +107,22 @@
       const m = MODES[i], btn = st.modeButtons[m.id], active = m.id === st.mode;
       if (btn) { btn.classList.toggle("is-active", active); btn.setAttribute("aria-selected", active ? "true" : "false"); btn.tabIndex = active ? 0 : -1; }
     }
+    if (st.panelEl) st.panelEl.setAttribute("aria-labelledby", `lass-mat-tab-${st.mode}`);
     const isId = st.mode === "identity", hasB = st.mode === "combination" || st.mode === "multiply";
-    if (st.inputA) st.inputA.editorEl.hidden = isId;
-    if (st.inputB) st.inputB.editorEl.hidden = !hasB;
-    if (st.combParamsEl) st.combParamsEl.hidden = st.mode !== "combination";
-    if (st.powerParamsEl) st.powerParamsEl.hidden = st.mode !== "power";
-    if (st.idParamsEl) st.idParamsEl.hidden = !isId;
-    if (st.idNoteEl) st.idNoteEl.hidden = !isId;
-    if (st.plusOpBtn) st.plusOpBtn.classList.toggle("is-active", st.combOp === "+");
-    if (st.minusOpBtn) st.minusOpBtn.classList.toggle("is-active", st.combOp === "-");
+    if (st.inputA) st.inputA.editorEl.hidden = isId; if (st.inputB) st.inputB.editorEl.hidden = !hasB;
+    if (st.combParamsEl) st.combParamsEl.hidden = st.mode !== "combination"; if (st.powerParamsEl) st.powerParamsEl.hidden = st.mode !== "power";
+    if (st.idParamsEl) st.idParamsEl.hidden = !isId; if (st.idNoteEl) st.idNoteEl.hidden = !isId; if (st.editHintEl) st.editHintEl.hidden = isId;
+    if (st.plusOpBtn) st.plusOpBtn.classList.toggle("is-active", st.combOp === "+"); if (st.minusOpBtn) st.minusOpBtn.classList.toggle("is-active", st.combOp === "-");
   }
   /** @param {string} nextMode @param {boolean} [fromUser] */
   function setMode(nextMode, fromUser) {
     if (!MODES.some((m) => m.id === nextMode)) return;
-    st.mode = nextMode; syncModeVisibility();
-    if (fromUser) onUserEdit();
+    st.mode = nextMode; syncModeVisibility(); if (!fromUser) return;
+    clearAllErrors(); if (root.LASS && root.LASS.main) root.LASS.main.clearToast();
+    const dA = st.inputA ? st.inputA.getDimensions() : { rows: 2, cols: 2 }, dB = st.inputB ? st.inputB.getDimensions() : { rows: 2, cols: 2 };
+    const ready = nextMode === "identity" || nextMode === "classify" || nextMode === "multiply" ||
+      (nextMode === "power" && dA.rows === dA.cols) || (nextMode === "combination" && dA.rows === dB.rows && dA.cols === dB.cols);
+    if (ready) solve(false); else markStale();
   }
 
   function renderSendBar() {
@@ -185,9 +183,9 @@
         };
         if (st.mode === "combination" && st.cInput && st.dInput) { valC = readScalar(st.cInput, "Scalar c"); valD = readScalar(st.dInput, "Scalar d"); }
         const resA = st.inputA.validateAndParse(parser);
-        if (!resA.ok && !firstErr) { firstErr = resA.error; firstInp = resA.input; firstMsg = `Matrix A (${resA.row}, ${resA.col}): ${resA.error.message}`; }
+        if (!resA.ok && !firstErr) { firstErr = resA.error; firstInp = resA.input; firstMsg = `Matrix A, row ${resA.row}, column ${resA.col}: ${resA.error.message}`; }
         const resB = (st.mode === "combination" || st.mode === "multiply") ? st.inputB.validateAndParse(parser) : null;
-        if (resB && !resB.ok && !firstErr) { firstErr = resB.error; firstInp = resB.input; firstMsg = `Matrix B (${resB.row}, ${resB.col}): ${resB.error.message}`; }
+        if (resB && !resB.ok && !firstErr) { firstErr = resB.error; firstInp = resB.input; firstMsg = `Matrix B, row ${resB.row}, column ${resB.col}: ${resB.error.message}`; }
         if (firstErr) { if (firstInp) firstInp.focus(); main.showToast(firstMsg, firstErr.code || "INVALID_INPUT"); return; }
 
         const matA = resA.matrix, matB = resB ? resB.matrix : null;
@@ -248,7 +246,7 @@
   /** @param {number} idx @param {boolean} animate */
   function loadPresetAt(idx, animate) {
     const count = root.LASS.presets.getPresetCount("matrices"), p = root.LASS.presets.getPreset("matrices", idx);
-    st.presetIdx = idx; st.combOp = "+";
+    st.presetIdx = idx; st.edited = false; st.combOp = "+";
     if (st.cInput) st.cInput.value = String(p.c || "1");
     if (st.dInput) st.dInput.value = String(p.d || "1");
     if (st.expStepper) st.expStepper.setValue(Number(p.k || 2), true);
@@ -258,7 +256,8 @@
     st.rail.setPresetMeta((idx % count) + 1, p.title); solve(animate);
   }
   function handleClear() {
-    clearAllErrors(); root.LASS.main.clearToast(); st.combOp = "+";
+    clearAllErrors(); root.LASS.main.clearToast(); st.edited = true; st.combOp = "+";
+    if (st.rail) st.rail.captionEl.textContent = "Cleared";
     if (st.cInput) st.cInput.value = "1";
     if (st.dInput) st.dInput.value = "1";
     syncModeVisibility();
@@ -295,7 +294,8 @@
     pillBar.setAttribute("role", "tablist"); pillBar.setAttribute("aria-label", "Matrix Operations");
     for (let i = 0; i < MODES.length; i++) {
       const m = MODES[i], btn = btnEl("lass-pill", m.label, () => setMode(m.id, true));
-      btn.setAttribute("role", "tab"); st.modeButtons[m.id] = btn; pillBar.appendChild(btn);
+      btn.id = `lass-mat-tab-${m.id}`; btn.setAttribute("role", "tab"); btn.setAttribute("aria-controls", "lass-matrices-panel");
+      st.modeButtons[m.id] = btn; pillBar.appendChild(btn);
     }
     pillBar.addEventListener("keydown", (e) => {
       const idx = MODES.findIndex((m) => m.id === st.mode);
@@ -305,7 +305,8 @@
     });
     headBar.appendChild(pillBar);
 
-    const grid = el("div", "lass-matrices-grid"), inputCard = el("div", "lass-card"), inHeader = el("div", "lass-card-header"), tools = el("div", "lass-header-tools");
+    const grid = el("div", "lass-matrices-grid"), inputCard = el("section", "lass-card"), inHeader = el("div", "lass-card-header"), tools = el("div", "lass-header-tools");
+    grid.id = "lass-matrices-panel"; grid.setAttribute("role", "tabpanel"); st.panelEl = grid;
     st.powerParamsEl = el("div", "lass-matrix-params"); st.idParamsEl = el("div", "lass-matrix-params");
     st.expStepper = matrixInput.createStepper({ label: "Exponent k", ariaName: "exponent k", min: 1, max: 12, initial: 2, onChange: onUserEdit });
     st.idStepper = matrixInput.createStepper({ label: "Order n", ariaName: "identity order n", min: 1, max: 6, initial: 3, onChange: onUserEdit });
@@ -315,7 +316,7 @@
     const wbBody = el("div", "lass-workbench-body"), editors = el("div", "lass-editors-area");
     st.rail = matrixInput.createControlRail({
       onSolve: () => solve(true), onClear: handleClear,
-      onPreset: () => loadPresetAt((st.presetIdx + 1) % root.LASS.presets.getPresetCount("matrices"), true)
+      onPreset: () => loadPresetAt(st.edited ? st.presetIdx : (st.presetIdx + 1) % root.LASS.presets.getPresetCount("matrices"), true)
     });
     st.combParamsEl = el("div", "lass-matrix-params");
     st.cInput = makeScalarInput("1", "Scalar c"); st.dInput = makeScalarInput("1", "Scalar d");
@@ -328,14 +329,15 @@
 
     st.inputA = matrixInput.createMatrixInput({ name: "Matrix A", rows: 2, cols: 2, onEdit: onUserEdit, onSolve: () => solve(true) });
     st.inputB = matrixInput.createMatrixInput({ name: "Matrix B", rows: 2, cols: 2, onEdit: onUserEdit, onSolve: () => solve(true) });
+    st.editHintEl = el("div", "lass-input-hint", "Integers, decimals, or fractions \u00b7 Arrow keys \u00b7 Enter to Solve");
     st.idNoteEl = el("div", "lass-input-hint", "Constructs the exact n \u00d7 n identity matrix with 1 on the main diagonal and 0 elsewhere.");
-    editors.append(st.combParamsEl, st.inputA.root, st.inputB.root, st.idNoteEl);
+    editors.append(st.combParamsEl, st.inputA.root, st.inputB.root, st.editHintEl, st.idNoteEl);
     wbBody.append(st.rail.root, editors); inputCard.append(inHeader, wbBody);
 
-    st.dockCard = el("div", "lass-card lass-answer-dock");
+    st.dockCard = el("section", "lass-card lass-answer-dock");
     const dockHeader = el("div", "lass-card-header");
     st.dockBadgeSlot = el("div", "lass-badge-row"); dockHeader.append(el("h2", "lass-card-heading", "Result"), st.dockBadgeSlot);
-    st.staleBanner = el("div", "lass-stale-banner", "Input changed \u2014 click Solve"); st.staleBanner.hidden = true;
+    st.staleBanner = el("div", "lass-stale-banner", "Input changed \u2014 click Solve"); st.staleBanner.setAttribute("aria-live", "polite"); st.staleBanner.hidden = true;
     st.resultGrid = el("div", "lass-result-grid"); st.sendBar = el("div", "lass-send-bar"); st.sendBar.hidden = true;
     st.dockCard.append(dockHeader, st.staleBanner, st.resultGrid, st.sendBar);
     grid.append(inputCard, st.dockCard); section.replaceChildren(headBar, grid);

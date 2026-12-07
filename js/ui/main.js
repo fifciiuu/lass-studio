@@ -174,6 +174,31 @@
     setTimeout(cleanup, 350);
   }
 
+  const SVG_NS = "http://www.w3.org/2000/svg";
+
+  /** Build bespoke inline duotone SVG emblem for a Home workspace card (zero emojis). @param {string} tabId */
+  function createHomeEmblem(tabId) {
+    const wrap = document.createElement("span"), svg = document.createElementNS(SVG_NS, "svg");
+    wrap.className = "lass-home-emblem"; wrap.setAttribute("aria-hidden", "true");
+    svg.setAttribute("width", "38"); svg.setAttribute("height", "38"); svg.setAttribute("viewBox", "0 0 38 38"); svg.setAttribute("fill", "none");
+    /** @param {string} tag @param {Record<string, string>} attrs */
+    const add = (tag, attrs) => { const n = document.createElementNS(SVG_NS, tag); for (const k of Object.keys(attrs)) n.setAttribute(k, attrs[k]); svg.appendChild(n); };
+    if (tabId === "vectors") {
+      add("path", { d: "M9 28L18 11L30 14L21 31Z", fill: "#E7F2FE" });
+      add("path", { d: "M9 30V7M7 28H31", stroke: "#CFC5B2", "stroke-width": "1.5", "stroke-linecap": "round" });
+      add("path", { d: "M9 28L18 11M18 11L13.6 13.1M18 11L18.9 15.8", stroke: "#2F6FD6", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" });
+      add("path", { d: "M9 28L28 21M28 21L23.5 19.6M28 21L25.4 24.8", stroke: "#569E74", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" });
+      add("circle", { cx: "9", cy: "28", r: "2.4", fill: "#FFFFFF", stroke: "#322B28", "stroke-width": "1.6" });
+    } else {
+      add("rect", { x: "11.5", y: "10", width: "6.5", height: "6.5", rx: "2", fill: "#E7F2FE", stroke: "#4E9AF1", "stroke-width": "1.4" });
+      add("rect", { x: "20", y: "10", width: "6.5", height: "6.5", rx: "2", fill: "#FCF9F2", stroke: "#CFC5B2", "stroke-width": "1.4" });
+      add("rect", { x: "11.5", y: "21.5", width: "6.5", height: "6.5", rx: "2", fill: "#FCF9F2", stroke: "#CFC5B2", "stroke-width": "1.4" });
+      add("rect", { x: "20", y: "21.5", width: "6.5", height: "6.5", rx: "2", fill: "#EBF5EF", stroke: "#569E74", "stroke-width": "1.4" });
+      add("path", { d: "M10.5 7.5H7.5V30.5H10.5M27.5 7.5H30.5V30.5H27.5", stroke: "#322B28", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" });
+    }
+    wrap.appendChild(svg); return wrap;
+  }
+
   function init() {
     if (initialized || typeof document === "undefined") return;
     initialized = true;
@@ -195,7 +220,10 @@
         const cardBtn = document.createElement("button");
         cardBtn.type = "button";
         cardBtn.className = "lass-home-card";
-        cardBtn.textContent = tab.label;
+        const lbl = document.createElement("span");
+        lbl.className = "lass-home-card-label";
+        lbl.textContent = tab.label;
+        cardBtn.append(createHomeEmblem(tab.id), lbl);
         cardBtn.addEventListener("click", () => navigateTo(tab.id));
         homeCards.appendChild(cardBtn);
       }

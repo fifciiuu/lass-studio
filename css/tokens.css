@@ -8,7 +8,10 @@
   --lass-bg: #FCF9F2;
   --lass-bg-subtle: #F4EFE3;
   --lass-bg-hover: #EFE8D8;
+  --lass-paper-well: #F8F3E8;
+  --lass-paper-dot: rgba(117, 106, 99, 0.17);
   --lass-card: #FFFFFF;
+  --lass-card-sheen: #FFFDF8;
   --lass-ink: #322B28;
   --lass-ink-secondary: #5F554F;
   --lass-ink-muted: #756A63;
@@ -18,9 +21,14 @@
   /* Stationery Accents */
   --lass-accent: #4E9AF1;
   --lass-accent-wash: #E7F2FE;
+  --lass-sky-glint: #F2F7FF;
+  --lass-sky-keycap: #3D80E5;
   --lass-accent-deep: #2F6FD6;
   --lass-accent-deep-hover: #245BB5;
   --lass-accent-ink: #1F56B0;
+  --lass-wisteria: #7667C9;
+  --lass-wisteria-ink: #4A3A96;
+  --lass-wisteria-wash: #F2EFFD;
   --lass-ochre: #B06D28;
   --lass-amber-ink: #7D4914;
   --lass-matcha: #569E74;
@@ -47,8 +55,9 @@
   --lass-radius-md: 10px;
   --lass-radius-lg: 14px;
   --lass-radius-pill: 999px;
-  --lass-shadow-card: 0 1px 2px rgba(50, 43, 40, 0.04), 0 6px 18px rgba(50, 43, 40, 0.04);
-  --lass-shadow-float: 0 8px 24px rgba(50, 43, 40, 0.10), 0 2px 6px rgba(50, 43, 40, 0.05);
+  --lass-shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 1px 2px rgba(50, 43, 40, 0.05), 0 8px 22px -6px rgba(50, 43, 40, 0.09);
+  --lass-shadow-float: inset 0 1px 0 rgba(255, 255, 255, 0.98), 0 12px 28px -6px rgba(50, 43, 40, 0.13), 0 3px 8px rgba(50, 43, 40, 0.06);
+  --lass-shadow-inset: inset 0 1px 3px rgba(50, 43, 40, 0.06), inset 0 0 0 1px rgba(255, 255, 255, 0.65);
 
   /* Motion */
   --lass-ease: cubic-bezier(0.22, 1, 0.36, 1);

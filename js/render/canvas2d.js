@@ -87,7 +87,12 @@
         ctx.lineWidth = 2; ctx.strokeStyle = "#FCF9F2"; ctx.stroke(); ctx.restore(); return;
       }
       const head = Math.min(10, Math.max(6, len * 0.25)), ang = Math.atan2(y1 - y0, x1 - x0);
-      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1 - Math.cos(ang) * head * 0.72, y1 - Math.sin(ang) * head * 0.72); ctx.stroke();
+      const ex = x1 - Math.cos(ang) * head * 0.72, ey = y1 - Math.sin(ang) * head * 0.72;
+      if (!dashed) {
+        ctx.save(); ctx.globalAlpha = 0.14; ctx.lineWidth = lw + 3.5;
+        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(ex, ey); ctx.stroke(); ctx.restore();
+      }
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(ex, ey); ctx.stroke();
       ctx.setLineDash([]); ctx.beginPath(); ctx.moveTo(x1, y1);
       ctx.lineTo(x1 - head * Math.cos(ang - 0.42), y1 - head * Math.sin(ang - 0.42));
       ctx.lineTo(x1 - head * Math.cos(ang + 0.42), y1 - head * Math.sin(ang + 0.42));
@@ -116,18 +121,18 @@
 
       ctx.save();
       ctx.lineWidth = 1; ctx.strokeStyle = "#EDE6D8";
-      for (let gx = xStart, c = 0; gx <= b.xMax + 1e-9 && c < 60; gx += step, c++) {
+      for (let gx = xStart, c = 0; gx <= b.xMax + 1e-9 && c < 60; gx += step, c++) { const [sx] = toScreen(gx, 0, b, w, h); ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, h); ctx.stroke(); }
+      for (let gy = yStart, c = 0; gy <= b.yMax + 1e-9 && c < 60; gy += step, c++) { const [, sy] = toScreen(0, gy, b, w, h); ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(w, sy); ctx.stroke(); }
+      ctx.fillStyle = "rgba(191, 179, 158, 0.52)";
+      for (let gx = xStart - step / 2, cx = 0; gx <= b.xMax + 1e-9 && cx < 40; gx += step, cx++) {
         const [sx] = toScreen(gx, 0, b, w, h);
-        ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, h); ctx.stroke();
-      }
-      for (let gy = yStart, c = 0; gy <= b.yMax + 1e-9 && c < 60; gy += step, c++) {
-        const [, sy] = toScreen(0, gy, b, w, h);
-        ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(w, sy); ctx.stroke();
+        for (let gy = yStart - step / 2, cy = 0; gy <= b.yMax + 1e-9 && cy < 40; gy += step, cy++) { const [, sy] = toScreen(0, gy, b, w, h); ctx.fillRect(sx - 0.75, sy - 0.75, 1.5, 1.5); }
       }
       const [ox, oy] = toScreen(0, 0, b, w, h);
       ctx.strokeStyle = "#BFB39E"; ctx.lineWidth = 1.4;
       if (ox >= 0 && ox <= w) { ctx.beginPath(); ctx.moveTo(ox, 0); ctx.lineTo(ox, h); ctx.stroke(); }
       if (oy >= 0 && oy <= h) { ctx.beginPath(); ctx.moveTo(0, oy); ctx.lineTo(w, oy); ctx.stroke(); }
+      if (ox >= 0 && ox <= w && oy >= 0 && oy <= h) { ctx.beginPath(); ctx.moveTo(ox, oy - 3.5); ctx.lineTo(ox + 3.5, oy); ctx.lineTo(ox, oy + 3.5); ctx.lineTo(ox - 3.5, oy); ctx.closePath(); ctx.fillStyle = "#FCF9F2"; ctx.fill(); ctx.strokeStyle = "#756A63"; ctx.lineWidth = 1.4; ctx.stroke(); }
       ctx.restore();
 
       const axisY = Math.max(16, Math.min(h - 16, oy + 12));

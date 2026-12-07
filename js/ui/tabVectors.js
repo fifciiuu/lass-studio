@@ -78,9 +78,8 @@
 
     const dockCard = el("section", "lass-card lass-answer-dock"), dockHeader = el("div", "lass-card-header");
     dockHeader.appendChild(el("h2", "lass-card-heading", "Result"));
-    const staleBanner = el("div", "lass-stale-banner", "Input changed \u2014 click Solve"); setHidden(staleBanner, true);
+    const staleBanner = attr(el("div", "lass-stale-banner", "Input changed \u2014 click Solve"), [["aria-live", "polite"]]); setHidden(staleBanner, true);
     const dockBody = el("div", "lass-result-grid"); dockCard.append(dockHeader, staleBanner, dockBody); leftCol.append(inputCard, dockCard);
-
     const canvasCard = el("section", "lass-card lass-canvas-card"), canvasHeader = el("div", "lass-card-header"), visualsBar = el("div", "lass-visuals-bar");
     const visualToggles = [["parallelogram", "Parallelogram"], ["headToTail", "Head-to-Tail"]];
     if (hasUnit) visualToggles.push(["unitCircle", "Unit Circle"]);
@@ -96,12 +95,9 @@
     noticeEl.appendChild(noticeCopy); setHidden(noticeEl, true); canvasFrame.append(canvasEl, noticeEl);
     const legendEl = el("div", "lass-legend"); canvasCard.append(canvasHeader, canvasFrame, legendEl); rightCol.appendChild(canvasCard);
     grid.append(leftCol, rightCol); container.append(head, grid);
-
     const viewport = canvas2d.createViewport(canvasFrame, canvasEl);
-    /** @type {HTMLInputElement[][]} */
-    let cellGrid = [];
-    /** @type {HTMLInputElement | null} */
-    let exprInputEl = null;
+    /** @type {HTMLInputElement[][]} */ let cellGrid = [];
+    /** @type {HTMLInputElement | null} */ let exprInputEl = null;
     const activeState = () => (state.mode === "ops" ? state.ops : (state.mode === "combo" ? state.combo : state.expr));
     const isCurrent2D = () => (state.mode !== "expr" ? activeState().dim === 2 : (state.expr.u.length === 2 && state.expr.v.length === 2 && state.expr.w.length === 2 && state.expr.z.length === 2 && (!state.expr.solved || state.expr.solved.res.kind === "scalar" || state.expr.solved.res.dim === 2)));
     const markStale = () => { const st = activeState(); st.stale = true; st.edited = true; st.caption = "Custom"; captionEl.textContent = "Custom"; dockCard.classList.add("is-stale"); setHidden(staleBanner, false); };
@@ -143,7 +139,7 @@
     function renderEditors(animateResize) {
       cellGrid = []; exprInputEl = null; editorsArea.replaceChildren();
       const st = activeState();
-      dimStp.val.textContent = String(st.dim); dimStp.dec.disabled = st.dim <= 1; dimStp.inc.disabled = st.dim >= 6;
+      dimStp.val.textContent = (state.mode === "expr" && new Set([state.expr.u.length, state.expr.v.length, state.expr.w.length, state.expr.z.length]).size > 1) ? "Mixed" : String(st.dim); dimStp.dec.disabled = st.dim <= 1; dimStp.inc.disabled = st.dim >= 6;
       setHidden(genStp.group, state.mode !== "combo"); presetBtn.textContent = `Preset ${st.presetIdx + 1}`; captionEl.textContent = st.caption;
       const row = el("div", animateResize ? "lass-vec-row lass-resize-fade" : "lass-vec-row");
       if (state.mode === "ops") {
@@ -155,12 +151,12 @@
         row.append(attr(el("span", "lass-vec-sep", "="), [["aria-hidden", "true"]]), buildVectorBlock(state.combo.target, state.combo.k, "b", undefined, true));
       } else {
         ["u", "v", "w", "z"].forEach((key, idx) => row.appendChild(buildVectorBlock(state.expr[key], idx, key, undefined, false, (d) => { state.expr[key] = resizeArr(state.expr[key], d); markStale(); renderEditors(true); renderCanvas(false); })));
-        const field = el("div", "lass-expr-field"), exprInp = /** @type {HTMLInputElement} */ (attr(el("input", "lass-expr-input"), [["type", "text"], ["inputmode", "text"], ["autocomplete", "off"], ["spellcheck", "false"], ["placeholder", "Enter expression using u, v, w, z, ., and ||u||"], ["aria-label", "Vector expression"]]));
-        exprInp.value = state.expr.expression;
+        const field = el("div", "lass-expr-field"), exprLbl = /** @type {HTMLLabelElement} */ (el("label", "lass-vec-name", "Expression")), exprInp = /** @type {HTMLInputElement} */ (attr(el("input", "lass-expr-input"), [["id", "lass-vec-expr-input"], ["type", "text"], ["inputmode", "text"], ["autocomplete", "off"], ["spellcheck", "false"], ["placeholder", "Enter expression using u, v, w, z, ., and ||u||"], ["aria-label", "Vector expression"]]));
+        exprLbl.htmlFor = "lass-vec-expr-input"; exprInp.value = state.expr.expression;
         exprInp.addEventListener("input", () => { state.expr.expression = exprInp.value; exprInp.classList.remove("lass-cell-error"); markStale(); });
         exprInp.addEventListener("blur", () => { exprInp.value = exprInp.value.trim(); state.expr.expression = exprInp.value; });
         exprInp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); solveCurrent(true, true); } });
-        exprInputEl = exprInp; field.append(el("label", "lass-vec-name", "Expression"), exprInp);
+        exprInputEl = exprInp; field.append(exprLbl, exprInp);
         editorsArea.append(row, field, el("div", "lass-input-hint", "Use +, \u2212, *, /, ^, ., and ||...|| \u00B7 Enter to Solve"));
       }
       if (state.mode !== "expr") editorsArea.append(row, el("div", "lass-input-hint", "Integers, decimals, or fractions \u00B7 Enter to Solve"));
@@ -221,9 +217,11 @@
       if (!st.solved) { if (state.mode === "expr") addRow(dockBody, "Status", el("span", "lass-result-label", "Enter a vector expression and click Solve")); return; }
       if (state.mode === "ops") {
         const s = state.ops.solved;
+        dockBody.appendChild(el("div", "lass-result-group-label", "Vector Arithmetic"));
         for (const [lbl, vec] of [["u + v", s.sum], ["u \u2212 v", s.diff], [`c u (c = ${fmtNum(s.c)})`, s.scaled]]) addRow(dockBody, lbl, buildVecVal(vec));
         addRow(dockBody, "Equality (u = v)", badge(s.equal ? "Equal" : "Not Equal", s.equal ? "matcha" : "neutral"));
         if (!hasInner) return;
+        dockBody.appendChild(el("div", "lass-result-group-label", "Inner Product & Geometry"));
         addRow(dockBody, "Dot Product (u \u00B7 v)", el("span", "lass-result-value", fmtNum(s.dot)));
         const nTxt = (nm, r) => `||${nm}|| = ${fmtRad(r)}` + (r.isRational ? "" : ` (\u2248 ${fmtDec(r.approx)})`);
         addRow(dockBody, "Euclidean Norms", el("span", "lass-result-value", `${nTxt("u", s.normU)},  ${nTxt("v", s.normV)}`));
@@ -235,6 +233,7 @@
           const degTxt = Number.isInteger(s.angle.degrees) ? String(s.angle.degrees) : fmtDec(s.angle.degrees), clsLbl = s.angle.classification === "right" ? "Right Angle" : (s.angle.classification === "acute" ? "Acute Angle" : "Obtuse Angle");
           addRow(dockBody, "Angle and Classification", el("span", "lass-result-value", `${degTxt}\u00B0 (${radTxt})`), badge(clsLbl, s.angle.isOrthogonal ? "matcha" : "neutral"), badge(s.isOrth ? "Orthogonal" : "Not Orthogonal", s.isOrth ? "matcha" : "neutral"));
         } else addRow(dockBody, "Angle and Classification", badge("Undefined for Zero Vector"), badge("Orthogonal", "matcha"));
+        dockBody.appendChild(el("div", "lass-result-group-label", "Inequality & Orthogonal Verification"));
         addRow(dockBody, "Cauchy-Schwarz Inequality", el("span", "lass-result-value", `|u \u00B7 v| = ${fmtRad(s.cs.lhs)} ${s.cs.isEquality ? "=" : "\u2264"} ||u|| ||v|| = ${fmtRad(s.cs.rhs)}`), badge(s.cs.isEquality ? "Verified \u2014 Equality" : "Verified \u2014 Strict Inequality", "matcha"));
         addRow(dockBody, "Triangle Inequality", el("span", "lass-result-value", `||u + v|| = ${fmtRad(s.tri.sumNorm)} ${s.tri.isEquality ? "=" : "\u2264"} ${fmtRad(s.tri.uNorm)} + ${fmtRad(s.tri.vNorm)}`), badge(s.tri.isEquality ? "Verified \u2014 Equality" : "Verified \u2014 Strict Inequality", "matcha"));
         const pythVal = el("span", "lass-result-value");
@@ -264,9 +263,9 @@
       matWrap.appendChild(el("span", "lass-result-label", "Reduced Row Echelon Form"));
       for (const rRow of s.lc.rrefMatrix) { const tr = el("tr"); rRow.forEach((cell, cIdx) => tr.appendChild(el("td", cIdx === s.gens.length ? "lass-aug-col" : "", fmtNum(cell)))); table.appendChild(tr); }
       matBox.appendChild(table); matWrap.appendChild(matBox); dockBody.appendChild(matWrap);
-      const parBox = el("div", "lass-result-item"), parCtrl = el("div", "lass-parallel-bar");
+      const parBox = el("div", "lass-result-item"), parCtrl = el("div", "lass-parallel-bar"), parBadge = badge(s.par.label, s.par.isParallel ? "matcha" : "neutral");
       parCtrl.appendChild(el("span", "lass-result-label", "Parallel Check"));
-      const updatePar = () => { s.par = vectors.isParallel(pickPairVec(state.combo.pairA, s.gens, s.target), pickPairVec(state.combo.pairB, s.gens, s.target)); renderDock(); };
+      const updatePar = () => { s.par = vectors.isParallel(pickPairVec(state.combo.pairA, s.gens, s.target), pickPairVec(state.combo.pairB, s.gens, s.target)); parBadge.textContent = s.par.label; parBadge.className = `lass-badge lass-badge-${s.par.isParallel ? "matcha" : "neutral"}`; };
       const makeSel = (curKey, ariaLbl, onChange) => {
         const sel = /** @type {HTMLSelectElement} */ (attr(el("select", "lass-select"), [["aria-label", ariaLbl]]));
         for (let j = 0; j < s.gens.length; j++) { const opt = /** @type {HTMLOptionElement} */ (el("option", "", `v${SUB_DIGITS[j]}`)); opt.value = `g${j}`; sel.appendChild(opt); }
@@ -274,7 +273,7 @@
         sel.value = clampPairKey(curKey, s.gens.length); sel.addEventListener("change", () => onChange(sel.value)); return sel;
       };
       parCtrl.append(makeSel(state.combo.pairA, "First vector for parallel check", (v) => { state.combo.pairA = v; updatePar(); }), el("span", "lass-result-label", "and"), makeSel(state.combo.pairB, "Second vector for parallel check", (v) => { state.combo.pairB = v; updatePar(); }));
-      parBox.append(parCtrl, badge(s.par.label, s.par.isParallel ? "matcha" : "neutral")); dockBody.appendChild(parBox);
+      parBox.append(parCtrl, parBadge); dockBody.appendChild(parBox);
     }
 
     function renderCanvas(animate) {
@@ -289,7 +288,7 @@
       if (state.mode === "ops") {
         const s = state.ops.solved, ux = s.u[0].toNumber(), uy = s.u[1].toNumber(), vx = s.v[0].toNumber(), vy = s.v[1].toNumber();
         vecs.push({ id: "u", x: ux, y: uy, color: "#2F6FD6", labelColor: "#1F56B0", label: "u" }, { id: "v", x: vx, y: vy, color: "#569E74", labelColor: "#255E3D", label: "v" },
-          { id: "sum", x: s.sum[0].toNumber(), y: s.sum[1].toNumber(), color: "#4E9AF1", labelColor: "#1F56B0", label: "u + v" }, { id: "cu", x: s.scaled[0].toNumber(), y: s.scaled[1].toNumber(), color: "#B06D28", labelColor: "#7D4914", label: "c u" });
+          { id: "sum", x: s.sum[0].toNumber(), y: s.sum[1].toNumber(), color: "#7667C9", labelColor: "#4A3A96", label: "u + v" }, { id: "cu", x: s.scaled[0].toNumber(), y: s.scaled[1].toNumber(), color: "#B06D28", labelColor: "#7D4914", label: "c u" });
         if (state.visuals.parallelogram) parallelogram = { u: [ux, uy], v: [vx, vy] };
         if (state.visuals.headToTail) headToTail.push({ from: [ux, uy], to: [ux + vx, uy + vy], color: "#569E74" });
         if (hasInner && !s.uZero && !s.vZero && !(s.angle && s.angle.degrees === 0)) angleArc = { uId: "u", vId: "v", u: [ux, uy], v: [vx, vy], isOrthogonal: s.isOrth };
