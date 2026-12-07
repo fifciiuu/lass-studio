@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en" class="lass-root">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LASS Studio</title>
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/components.css">
+</head>
+<body class="lass-app">
+  <div class="lass-shell">
+    <header class="lass-topbar">
+      <button type="button" id="lass-brand-btn" class="lass-brand">LASS Studio</button>
+      <nav id="lass-topbar-nav" class="lass-topbar-nav" aria-label="Workspaces"></nav>
+      <button type="button" id="lass-home-btn" class="lass-home-btn" aria-label="Return to Home">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M16 4.5V8.5" stroke="#322B28" stroke-width="1.75" stroke-linecap="round"/>
+          <path d="M3.5 10.5L12 3.5L20.5 10.5" stroke="#322B28" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M5.5 9.5V19.5C5.5 20.05 5.95 20.5 6.5 20.5H17.5C18.05 20.5 18.5 20.05 18.5 19.5V9.5" stroke="#322B28" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M9.75 20.5V15.25C9.75 14.01 10.76 13 12 13C13.24 13 14.25 14.01 14.25 15.25V20.5" fill="#E7F2FE" stroke="#4E9AF1" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+    </header>
+
+    <main id="lass-main" class="lass-main">
+      <section id="lass-view-home" class="lass-view lass-home" aria-label="Home">
+        <div class="lass-home-center">
+          <h1 class="lass-home-title">LASS Studio</h1>
+          <div id="lass-home-cards" class="lass-home-cards" role="navigation" aria-label="Available Workspaces"></div>
+        </div>
+        <footer class="lass-home-footer">MATH 018 &middot; Group 4</footer>
+      </section>
+
+      <section id="lass-view-vectors" class="lass-view lass-workspace" hidden aria-label="Vectors Workspace"></section>
+    </main>
+  </div>
+
+  <div id="lass-toast-container" class="lass-toast-container"></div>
+
+  <script defer src="js/core/fraction.js"></script>
+  <script defer src="js/core/parser.js"></script>
+  <script defer src="js/math/gaussJordan.js"></script>
+  <script defer src="js/math/vectors.js"></script>
+  <script defer src="js/core/presets.js"></script>
+  <script defer src="js/render/canvas2d.js"></script>
+  <script defer src="js/ui/tabVectors.js"></script>
+  <script defer src="js/ui/main.js"></script>
+</body>
+</html>
