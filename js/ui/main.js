@@ -7,7 +7,8 @@
   "use strict";
 
   const ENABLED_TABS = Object.freeze([
-    Object.freeze({ id: "vectors", label: "Vectors", moduleKey: "tabVectors" })
+    Object.freeze({ id: "vectors", label: "Vectors", moduleKey: "tabVectors" }),
+    Object.freeze({ id: "matrices", label: "Matrices", moduleKey: "tabMatrices" })
   ]);
 
   const ENABLED_FEATURES = Object.freeze({
@@ -108,6 +109,7 @@
       const prevTab = ENABLED_TABS.find((t) => t.id === activeView);
       const prevMod = prevTab ? LASS[prevTab.moduleKey] : null;
       if (prevMod && typeof prevMod.onTabDeactivate === "function") prevMod.onTabDeactivate();
+      if (LASS.matrixMotion && typeof LASS.matrixMotion.cancel === "function") LASS.matrixMotion.cancel();
       if (LASS.timelineStage && typeof LASS.timelineStage.stop === "function") LASS.timelineStage.stop();
     }
 
@@ -223,9 +225,27 @@
       const tab = ENABLED_TABS.find((t) => t.id === activeView);
       const mod = tab ? LASS[tab.moduleKey] : null;
       if (mod && typeof mod.onTabDeactivate === "function") mod.onTabDeactivate();
+      if (LASS.matrixMotion && typeof LASS.matrixMotion.cancel === "function") LASS.matrixMotion.cancel();
     });
 
     navigateTo("home");
+  }
+
+  /**
+   * Pipe an exact matrix result into an active registered workspace receiver.
+   * @param {string} targetId
+   * @param {Array<Array<any>>} matrix
+   * @returns {boolean}
+   */
+  function sendMatrixTo(targetId, matrix) {
+    if (!hasTab(targetId)) return false;
+    const LASS = root.LASS || {};
+    const tab = ENABLED_TABS.find((t) => t.id === targetId);
+    const mod = tab ? LASS[tab.moduleKey] : null;
+    if (!mod || typeof mod.receiveMatrix !== "function") return false;
+    navigateTo(targetId);
+    mod.receiveMatrix(matrix);
+    return true;
   }
 
   const api = Object.freeze({
@@ -234,6 +254,7 @@
     hasTab,
     hasFeature,
     navigateTo,
+    sendMatrixTo,
     getActiveView: () => activeView,
     showToast,
     clearToast,

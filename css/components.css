@@ -950,3 +950,375 @@
     display: none !important;
   }
 }
+
+/* Lesson 1.3 Matrices Workbench, Odometer Motion, Swap Halos & Class Tags */
+.lass-matrices-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(320px, 0.92fr);
+  gap: 16px;
+  align-items: start;
+  min-width: 0;
+}
+
+@media (max-width: 1120px) {
+  .lass-matrices-grid {
+    grid-template-columns: minmax(0, 1.12fr) minmax(290px, 0.88fr);
+    gap: 14px;
+  }
+}
+
+@media (max-width: 900px) {
+  .lass-matrices-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.lass-pill-bar-compact .lass-pill {
+  padding: 4px 10px;
+  font-size: 0.8125rem;
+}
+
+.lass-matrix-params {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  min-width: 0;
+}
+
+.lass-matrix-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.lass-matrix-editor-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lass-matrix-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--lass-ink-secondary);
+}
+
+.lass-matrix-dims {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.lass-matrix-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+  min-width: 0;
+  padding: 2px 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--lass-border-strong) transparent;
+}
+
+.lass-matrix-bracket {
+  position: relative;
+  display: inline-block;
+  padding: 6px 10px;
+  background-color: var(--lass-card);
+}
+
+.lass-matrix-bracket::before,
+.lass-matrix-bracket::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  border-top: 2px solid var(--lass-ink);
+  border-bottom: 2px solid var(--lass-ink);
+  pointer-events: none;
+}
+
+.lass-matrix-bracket::before {
+  left: 0;
+  border-left: 2px solid var(--lass-ink);
+}
+
+.lass-matrix-bracket::after {
+  right: 0;
+  border-right: 2px solid var(--lass-ink);
+}
+
+.lass-matrix-grid {
+  position: relative;
+  display: inline-grid;
+  gap: 6px;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.lass-matrix-grid .lass-cell {
+  position: relative;
+  z-index: 1;
+  height: 40px;
+  overflow: hidden;
+  background: transparent;
+  border-radius: var(--lass-radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--lass-font-mono);
+  font-variant-numeric: tabular-nums;
+  transition: box-shadow 180ms var(--lass-ease), background-color 180ms var(--lass-ease);
+}
+
+.lass-matrix-grid .lass-cell:focus-within {
+  box-shadow: 0 0 0 3px var(--lass-accent-wash);
+}
+
+.lass-matrix-grid .lass-cell .lass-cell-input {
+  width: 100%;
+  height: 100%;
+  padding: 5px 7px;
+  background-color: transparent;
+}
+
+.lass-matrix-grid .lass-cell .lass-cell-input:focus {
+  border-color: var(--lass-accent);
+  box-shadow: none;
+}
+
+.lass-matrix-grid .lass-cell .lass-cell-input.lass-cell-error {
+  background-color: var(--lass-coral-wash);
+}
+
+.lass-cell-text {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 0 6px;
+  color: var(--lass-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Subtle Mutated-Cell Inward Glow & Two-Layer Odometer Drum (520ms) */
+.lass-cell.is-spinning {
+  background-color: rgba(231, 242, 254, 0.34);
+  box-shadow: inset 0 0 0 1px rgba(78, 154, 241, 0.38), inset 0 0 10px rgba(78, 154, 241, 0.14);
+}
+
+.lass-cell .odometer-drum {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 18%, #000 82%, transparent 100%);
+  animation: lassOdometerBlur 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.lass-odometer-track {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 200%;
+  will-change: transform;
+  animation: lassOdometerSlide 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.lass-odometer-face {
+  flex: 0 0 50%;
+  height: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+  color: var(--lass-ink);
+  font-family: var(--lass-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.84rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+@keyframes lassOdometerSlide {
+  0% {
+    transform: translateY(0%);
+  }
+  100% {
+    transform: translateY(-50%);
+  }
+}
+
+@keyframes lassOdometerBlur {
+  0% {
+    filter: blur(0px);
+  }
+  45% {
+    filter: blur(1px);
+  }
+  100% {
+    filter: blur(0px);
+  }
+}
+
+/* Unified Translucent Rectangular Swap Halo (400ms Pure Fade Swap) */
+.lass-swap-halo {
+  position: relative;
+  z-index: 0;
+  pointer-events: none;
+  margin: 2px;
+  border-radius: var(--lass-radius-sm);
+  background-color: rgba(231, 242, 254, 0.72);
+  border: 1.5px solid var(--lass-accent);
+  box-shadow: inset 0 0 8px rgba(78, 154, 241, 0.16), 0 0 0 2px rgba(78, 154, 241, 0.16);
+  animation: lassSwapHaloFade 400ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes lassSwapHaloFade {
+  0% {
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lass-cell .odometer-drum,
+  .lass-odometer-track,
+  .lass-swap-halo {
+    animation: none !important;
+  }
+}
+
+/* Matrix Result Blocks, AB vs BA Comparison Cards, Class Tags & Send Bar */
+.lass-matrix-result-block {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 12px;
+  border-radius: var(--lass-radius-sm);
+  background-color: var(--lass-bg);
+  border: 1px solid var(--lass-border);
+  min-width: 0;
+}
+
+.lass-ab-ba-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+.lass-product-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--lass-radius-sm);
+  background-color: var(--lass-bg);
+  border: 1px solid var(--lass-border);
+  min-width: 0;
+}
+
+.lass-product-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.lass-product-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--lass-ink);
+}
+
+.lass-product-note {
+  font-size: 0.8125rem;
+  color: var(--lass-ink-secondary);
+  line-height: 1.4;
+  padding: 4px 0;
+}
+
+.lass-class-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.lass-class-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: var(--lass-radius-pill);
+  font-size: 0.75rem;
+  font-weight: 700;
+  background-color: var(--lass-accent-wash);
+  color: var(--lass-accent-ink);
+  border: 1px solid rgba(78, 154, 241, 0.35);
+}
+
+.lass-class-tag-matcha {
+  background-color: var(--lass-matcha-wash);
+  color: var(--lass-matcha-ink);
+  border-color: rgba(86, 158, 116, 0.38);
+}
+
+.lass-class-tag-muted {
+  background-color: var(--lass-bg-subtle);
+  color: var(--lass-ink-secondary);
+  border-color: var(--lass-border);
+}
+
+.lass-math-token {
+  font-family: var(--lass-font-mono);
+  font-weight: 700;
+  color: var(--lass-ink);
+}
+
+.lass-send-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--lass-bg-subtle);
+}
+
+.lass-send-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--lass-ink-secondary);
+}
+
+.lass-send-targets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.lass-send-btn {
+  padding: 5px 11px;
+  font-size: 0.8125rem;
+}

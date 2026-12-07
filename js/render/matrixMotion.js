@@ -1,0 +1,293 @@
+// @ts-check
+/**
+ * LASS Studio — Shared Matrix Motion Engine (js/render/matrixMotion.js)
+ * Two-layer 520ms odometer spin, 400ms pure fade row/column swaps, column-width stability, and cancel().
+ */
+(function (root) {
+  "use strict";
+
+  const SPIN_MS = 520, SWAP_OUT_MS = 160, SWAP_IN_MS = 240, SWAP_TOTAL_MS = 400, FALLBACK_MS = 600;
+  const EASE_OUT = "cubic-bezier(0.22, 1, 0.36, 1)";
+
+  let motionToken = 0, cancelWatermark = 0;
+  /** @type {WeakMap<HTMLElement, number>} */
+  const gridTokens = new WeakMap();
+  /** @type {WeakMap<HTMLElement, number[]>} */
+  const colWidthCache = new WeakMap();
+  /** @type {Set<{ token: number, gridEl: HTMLElement, abort: () => void }>} */
+  const activeRecords = new Set();
+
+  /** @returns {boolean} */
+  function prefersReducedMotion() {
+    return typeof window !== "undefined" && typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+
+  /** Enforce explicit 1-based CSS Grid coordinates. @param {HTMLElement} cellEl @param {number} r @param {number} c */
+  function placeCell(cellEl, r, c) {
+    cellEl.style.gridRow = String(r + 1);
+    cellEl.style.gridColumn = String(c + 1);
+    cellEl.dataset.row = String(r);
+    cellEl.dataset.col = String(c);
+  }
+
+  /** Max character count per column. @param {string[][]} values @param {number[]} [minChars] @returns {number[]} */
+  function computeColChars(values, minChars) {
+    const rows = Array.isArray(values) ? values.length : 0, cols = rows > 0 && Array.isArray(values[0]) ? values[0].length : 0;
+    /** @type {number[]} */
+    const out = new Array(cols);
+    for (let c = 0; c < cols; c++) {
+      let maxLen = minChars && typeof minChars[c] === "number" ? Math.max(1, minChars[c]) : 1;
+      for (let r = 0; r < rows; r++) {
+        const s = values[r] && values[r][c] !== undefined ? String(values[r][c]) : "";
+        if (s.length > maxLen) maxLen = s.length;
+      }
+      out[c] = maxLen;
+    }
+    return out;
+  }
+
+  /** @param {number[]} colChars @returns {string} */
+  function buildColTemplate(colChars) {
+    return colChars.map((ch) => `max(56px, calc(${Math.max(1, Math.ceil(ch))} * 1ch + 18px))`).join(" ");
+  }
+
+  /** Apply stabilized column widths. @param {HTMLElement} gridEl @param {string[][] | number[]} valuesOrChars @param {number[]} [minChars] */
+  function applyColWidths(gridEl, valuesOrChars, minChars) {
+    if (!gridEl) return [];
+    const chars = Array.isArray(valuesOrChars) && typeof valuesOrChars[0] === "number"
+      ? /** @type {number[]} */ (valuesOrChars).map((n, i) => Math.max(1, n, minChars && minChars[i] ? minChars[i] : 1))
+      : computeColChars(/** @type {string[][]} */ (valuesOrChars), minChars);
+    if (chars.length > 0) { gridEl.style.gridTemplateColumns = buildColTemplate(chars); colWidthCache.set(gridEl, chars); }
+    return chars;
+  }
+
+  /** @param {HTMLElement} cellEl @returns {HTMLElement} */
+  function ensureContentNode(cellEl) {
+    const input = /** @type {HTMLInputElement | null} */ (cellEl.querySelector("input"));
+    if (input) return input;
+    let span = /** @type {HTMLElement | null} */ (cellEl.querySelector(".lass-cell-text"));
+    if (!span) {
+      const existing = cellEl.textContent || "";
+      cellEl.textContent = "";
+      span = document.createElement("span");
+      span.className = "lass-cell-text";
+      span.textContent = existing;
+      cellEl.appendChild(span);
+    }
+    return span;
+  }
+
+  /** @param {HTMLElement} cellEl @returns {string} */
+  function readCellText(cellEl) {
+    const input = /** @type {HTMLInputElement | null} */ (cellEl.querySelector("input"));
+    if (input) return input.value;
+    const span = /** @type {HTMLElement | null} */ (cellEl.querySelector(".lass-cell-text"));
+    return (span ? span.textContent : cellEl.textContent) || "";
+  }
+
+  /** @param {HTMLInputElement} input */
+  function lockInput(input) {
+    input.blur(); input.readOnly = true; input.tabIndex = -1; input.style.pointerEvents = "none";
+  }
+
+  /** @param {HTMLElement} cellEl @param {string} [val] */
+  function restoreCell(cellEl, val) {
+    cellEl.classList.remove("is-spinning");
+    const drums = cellEl.querySelectorAll(".odometer-drum");
+    for (let i = 0; i < drums.length; i++) drums[i].remove();
+    const input = /** @type {HTMLInputElement | null} */ (cellEl.querySelector("input"));
+    if (input) {
+      if (val !== undefined) input.value = val;
+      input.readOnly = false; input.tabIndex = 0;
+      input.style.opacity = ""; input.style.pointerEvents = ""; input.style.transition = "";
+    } else {
+      const span = ensureContentNode(cellEl);
+      if (val !== undefined) span.textContent = val;
+      span.style.opacity = ""; span.style.transition = "";
+    }
+  }
+
+  /** @param {HTMLElement[][]} cells @param {string[][]} nextValues */
+  function commitAllCells(cells, nextValues) {
+    for (let r = 0; r < nextValues.length; r++) {
+      for (let c = 0; c < nextValues[0].length; c++) {
+        if (cells[r][c]) restoreCell(cells[r][c], String(nextValues[r][c]));
+      }
+    }
+  }
+
+  /** @param {HTMLElement} gridEl */
+  function cancelGrid(gridEl) {
+    for (const rec of Array.from(activeRecords)) if (rec.gridEl === gridEl) rec.abort();
+  }
+
+  /** Immediately cancel active motion (for one grid or globally across document). @param {HTMLElement} [targetGridEl] */
+  function cancel(targetGridEl) {
+    if (targetGridEl) { cancelGrid(targetGridEl); return; }
+    cancelWatermark = ++motionToken;
+    for (const rec of Array.from(activeRecords)) rec.abort();
+    activeRecords.clear();
+    if (typeof document === "undefined") return;
+    const leftovers = document.querySelectorAll(".odometer-drum, .lass-swap-halo");
+    for (let i = 0; i < leftovers.length; i++) leftovers[i].remove();
+    const spinning = document.querySelectorAll(".lass-cell.is-spinning");
+    for (let i = 0; i < spinning.length; i++) restoreCell(/** @type {HTMLElement} */ (spinning[i]));
+  }
+
+  /** @param {HTMLElement} gridEl @param {string[][]} nextValues @param {number[]} [minChars] @param {boolean} [shrink] */
+  function prepareGrid(gridEl, nextValues, minChars, shrink) {
+    cancelGrid(gridEl);
+    const rows = nextValues.length, cols = nextValues[0].length;
+    /** @type {HTMLElement[][]} */
+    const cells = Array.from({ length: rows }, () => new Array(cols));
+    const list = gridEl.querySelectorAll(".lass-cell");
+    for (let idx = 0; idx < list.length; idx++) {
+      const el = /** @type {HTMLElement} */ (list[idx]);
+      const r = el.dataset.row !== undefined ? Number(el.dataset.row) : Math.floor(idx / cols);
+      const c = el.dataset.col !== undefined ? Number(el.dataset.col) : (idx % cols);
+      if (r >= 0 && r < rows && c >= 0 && c < cols) { placeCell(el, r, c); cells[r][c] = el; }
+    }
+    const prevValues = cells.map((row) => row.map((cell) => (cell ? readCellText(cell) : "")));
+    const oldChars = colWidthCache.get(gridEl) || computeColChars(prevValues, minChars);
+    const newChars = computeColChars(nextValues, minChars);
+    const expandedChars = newChars.map((ch, c) => Math.max(ch, oldChars[c] || 1));
+    return { rows, cols, cells, prevValues, expandedChars, settledChars: shrink ? newChars : expandedChars };
+  }
+
+  /** Two-layer 520ms odometer spin with subtle inward glow strictly on mutated cells. @param {HTMLElement} gridEl @param {string[][]} nextValues @param {{ shrinkAfterSpin?: boolean, instant?: boolean, minColChars?: number[], onSettled?: () => void }} [options] */
+  function spinGrid(gridEl, nextValues, options) {
+    if (!gridEl || !Array.isArray(nextValues) || nextValues.length === 0) return;
+    const opts = options || {};
+    const st = prepareGrid(gridEl, nextValues, opts.minColChars, opts.shrinkAfterSpin !== false);
+    if (opts.instant || prefersReducedMotion() || typeof document === "undefined") {
+      commitAllCells(st.cells, nextValues);
+      applyColWidths(gridEl, st.settledChars);
+      if (typeof opts.onSettled === "function") opts.onSettled();
+      return;
+    }
+    applyColWidths(gridEl, st.expandedChars);
+    const token = ++motionToken;
+    gridTokens.set(gridEl, token);
+    let mutated = 0, finished = 0, done = false;
+    /** @type {ReturnType<typeof setTimeout> | null} */
+    let fallback = null;
+    const finalize = (/** @type {boolean} */ notify) => {
+      if (done) return;
+      done = true;
+      if (fallback !== null) clearTimeout(fallback);
+      activeRecords.delete(record);
+      commitAllCells(st.cells, nextValues);
+      applyColWidths(gridEl, st.settledChars);
+      if (notify && token > cancelWatermark && gridTokens.get(gridEl) === token && typeof opts.onSettled === "function") opts.onSettled();
+    };
+    const record = { token, gridEl, abort: () => finalize(false) };
+
+    for (let r = 0; r < st.rows; r++) {
+      for (let c = 0; c < st.cols; c++) {
+        const cell = st.cells[r][c];
+        if (!cell) continue;
+        const prevVal = st.prevValues[r][c], nextVal = String(nextValues[r][c]);
+        if (prevVal === nextVal) { restoreCell(cell, nextVal); continue; }
+        mutated++;
+        cell.classList.add("is-spinning");
+        const input = /** @type {HTMLInputElement | null} */ (cell.querySelector("input"));
+        if (input) { lockInput(input); input.style.opacity = "0"; input.value = nextVal; }
+        else { const span = ensureContentNode(cell); span.textContent = nextVal; span.style.opacity = "0"; }
+
+        const drumEl = document.createElement("div"), trackEl = document.createElement("div");
+        const f1 = document.createElement("div"), f2 = document.createElement("div");
+        drumEl.className = "lass-odometer-drum odometer-drum"; drumEl.setAttribute("aria-hidden", "true");
+        trackEl.className = "lass-odometer-track"; f1.className = f2.className = "lass-odometer-face";
+        f1.textContent = prevVal; f2.textContent = nextVal;
+        trackEl.append(f1, f2); drumEl.appendChild(trackEl);
+        drumEl.addEventListener("animationend", (e) => {
+          if (e.target !== drumEl || token <= cancelWatermark || gridTokens.get(gridEl) !== token) return;
+          if (++finished >= mutated) finalize(true);
+        });
+        cell.appendChild(drumEl);
+      }
+    }
+    if (mutated === 0) { applyColWidths(gridEl, st.settledChars); if (typeof opts.onSettled === "function") opts.onSettled(); return; }
+    activeRecords.add(record);
+    fallback = setTimeout(() => finalize(true), FALLBACK_MS);
+  }
+
+  /** Pure 400ms fade swap (160ms out -> swap -> 240ms in) with unified rectangular .lass-swap-halo. @param {HTMLElement} gridEl @param {{ kind: "row" | "col", indices: number[], nextValues: string[][], shrinkAfterSpin?: boolean, instant?: boolean, minColChars?: number[], onSettled?: () => void }} config */
+  function fadeSwap(gridEl, config) {
+    if (!gridEl || !config || !Array.isArray(config.nextValues) || config.nextValues.length === 0) return;
+    const st = prepareGrid(gridEl, config.nextValues, config.minColChars, config.shrinkAfterSpin !== false);
+    if (config.instant || prefersReducedMotion() || typeof document === "undefined") {
+      commitAllCells(st.cells, config.nextValues);
+      applyColWidths(gridEl, st.settledChars);
+      if (typeof config.onSettled === "function") config.onSettled();
+      return;
+    }
+    applyColWidths(gridEl, st.expandedChars);
+    const token = ++motionToken;
+    gridTokens.set(gridEl, token);
+    const isRow = config.kind !== "col", limit = isRow ? st.rows : st.cols;
+    const tracks = Array.from(new Set((config.indices || []).filter((i) => Number.isInteger(i) && i >= 0 && i < limit)));
+    const halos = tracks.map((idx) => {
+      const halo = document.createElement("div");
+      halo.className = "lass-swap-halo";
+      halo.setAttribute("aria-hidden", "true");
+      halo.style.gridRow = isRow ? String(idx + 1) : "1 / -1";
+      halo.style.gridColumn = isRow ? "1 / -1" : String(idx + 1);
+      gridEl.appendChild(halo);
+      return halo;
+    });
+
+    /** @type {Array<{ r: number, c: number, node: HTMLElement }>} */
+    const affected = [];
+    for (let r = 0; r < st.rows; r++) {
+      for (let c = 0; c < st.cols; c++) {
+        if (!st.cells[r][c] || !tracks.includes(isRow ? r : c)) continue;
+        const node = ensureContentNode(st.cells[r][c]);
+        if (node instanceof HTMLInputElement) lockInput(node);
+        node.style.transition = `opacity ${SWAP_OUT_MS}ms ease-out`;
+        node.style.opacity = "0";
+        affected.push({ r, c, node });
+      }
+    }
+    let done = false;
+    /** @type {Array<ReturnType<typeof setTimeout>>} */
+    const timers = [];
+    const finalize = (/** @type {boolean} */ notify) => {
+      if (done) return;
+      done = true;
+      for (let i = 0; i < timers.length; i++) clearTimeout(timers[i]);
+      activeRecords.delete(record);
+      for (let i = 0; i < halos.length; i++) halos[i].remove();
+      commitAllCells(st.cells, config.nextValues);
+      applyColWidths(gridEl, st.settledChars);
+      if (notify && token > cancelWatermark && gridTokens.get(gridEl) === token && typeof config.onSettled === "function") config.onSettled();
+    };
+    const record = { token, gridEl, abort: () => finalize(false) };
+    activeRecords.add(record);
+
+    timers.push(
+      setTimeout(() => {
+        if (done || token <= cancelWatermark || gridTokens.get(gridEl) !== token) return;
+        for (let i = 0; i < affected.length; i++) {
+          const it = affected[i], v = String(config.nextValues[it.r][it.c]);
+          if (it.node instanceof HTMLInputElement) it.node.value = v; else it.node.textContent = v;
+        }
+        void gridEl.offsetWidth;
+        for (let i = 0; i < affected.length; i++) {
+          affected[i].node.style.transition = `opacity ${SWAP_IN_MS}ms ${EASE_OUT}`;
+          affected[i].node.style.opacity = "1";
+        }
+      }, SWAP_OUT_MS),
+      setTimeout(() => finalize(true), SWAP_TOTAL_MS),
+      setTimeout(() => finalize(true), FALLBACK_MS)
+    );
+  }
+
+  const api = Object.freeze({
+    SPIN_MS, SWAP_OUT_MS, SWAP_IN_MS, SWAP_TOTAL_MS, FALLBACK_MS,
+    prefersReducedMotion, placeCell, computeColChars, buildColTemplate, applyColWidths, spinGrid, fadeSwap, cancel
+  });
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else { root.LASS = root.LASS || {}; root.LASS.matrixMotion = api; }
+})(typeof globalThis !== "undefined" ? globalThis : window);
