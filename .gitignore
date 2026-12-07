@@ -6,5 +6,8 @@ tests/
 node_modules/
 PRODUCT.md
 DESIGN.md
+SPEC.md
+jsconfig.json
+types.d.ts
 .DS_Store
 Thumbs.db
