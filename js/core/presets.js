@@ -1,7 +1,8 @@
 // @ts-check
 /**
  * LASS Studio — Immutable Cycling Presets Registry (js/core/presets.js)
- * Curated core, L1.1 vectors, L1.2 innerProduct, and L1.3 matrices presets with recursive deepFreeze/deepClone (zero JSON.stringify).
+ * Curated core, L1.1 vectors, L1.2 innerProduct, L1.3 matrices, and L2.1 gaussJordan presets
+ * with recursive deepFreeze/deepClone (zero JSON.stringify).
  */
 (function (root) {
   "use strict";
@@ -233,6 +234,53 @@
         k: 2,
         A: [["2", "-1", "3/2"], ["4", "0", "-2"]],
         B: [["-1", "3", "1/2"], ["2", "-5", "4"]]
+      }
+    ],
+    gaussJordan: [
+      {
+        id: "gj-1",
+        title: "Unique 3x3 System",
+        mode: "solve",
+        A: [["0", "2", "5"], ["1", "1", "1"], ["2", "5", "-1"]],
+        b: ["-4", "6", "27"],
+        augmented: [["0", "2", "5", "-4"], ["1", "1", "1", "6"], ["2", "5", "-1", "27"]],
+        matrix: [["0", "2", "5", "-4"], ["1", "1", "1", "6"], ["2", "5", "-1", "27"]]
+      },
+      {
+        id: "gj-2",
+        title: "Inconsistent Planes",
+        mode: "solve",
+        A: [["1", "2", "-1"], ["2", "5", "1"], ["3", "7", "0"]],
+        b: ["3", "7", "14"],
+        augmented: [["1", "2", "-1", "3"], ["2", "5", "1", "7"], ["3", "7", "0", "14"]],
+        matrix: [["1", "2", "-1", "3"], ["2", "5", "1", "7"], ["3", "7", "0", "14"]]
+      },
+      {
+        id: "gj-3",
+        title: "Two-Parameter Plane",
+        mode: "solve",
+        A: [["1", "2", "0", "-1"], ["0", "0", "1", "3"], ["2", "4", "1", "1"]],
+        b: ["4", "-2", "6"],
+        augmented: [["1", "2", "0", "-1", "4"], ["0", "0", "1", "3", "-2"], ["2", "4", "1", "1", "6"]],
+        matrix: [["1", "2", "0", "-1", "4"], ["0", "0", "1", "3", "-2"], ["2", "4", "1", "1", "6"]]
+      },
+      {
+        id: "gj-4",
+        title: "Zero-Column Rectangular",
+        mode: "solve",
+        A: [["1", "0", "2", "-1"], ["2", "0", "5", "1"]],
+        b: ["3", "8"],
+        augmented: [["1", "0", "2", "-1", "3"], ["2", "0", "5", "1", "8"]],
+        matrix: [["1", "0", "2", "-1", "3"], ["2", "0", "5", "1", "8"]]
+      },
+      {
+        id: "gj-5",
+        title: "Permutation R3 Audit",
+        mode: "audit",
+        A: [["1", "0", "0"], ["0", "0", "1"], ["0", "1", "0"]],
+        b: ["1", "2", "3"],
+        augmented: [["1", "0", "0", "1"], ["0", "0", "1", "2"], ["0", "1", "0", "3"]],
+        matrix: [["1", "0", "0"], ["0", "0", "1"], ["0", "1", "0"]]
       }
     ]
   });
