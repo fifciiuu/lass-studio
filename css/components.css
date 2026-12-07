@@ -461,6 +461,73 @@
   gap: 8px;
 }
 
+.lass-expr-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+}
+
+.lass-expr-input {
+  width: 100%;
+  max-width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--lass-border-strong);
+  border-radius: var(--lass-radius-sm);
+  background-color: var(--lass-card);
+  color: var(--lass-ink);
+  caret-color: var(--lass-accent-deep);
+  font-family: var(--lass-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.875rem;
+  transition: border-color 180ms var(--lass-ease), background-color 180ms var(--lass-ease), box-shadow 180ms var(--lass-ease);
+}
+
+.lass-expr-input:focus {
+  outline: none;
+  border-color: var(--lass-accent);
+  box-shadow: 0 0 0 3px var(--lass-accent-wash);
+}
+
+.lass-expr-input.lass-cell-error {
+  border-color: var(--lass-coral);
+  background-color: var(--lass-coral-wash);
+  color: var(--lass-coral-ink);
+}
+
+.lass-vec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.lass-vec-dim-select {
+  padding: 2px 4px;
+  border: 1px solid var(--lass-border-strong);
+  border-radius: var(--lass-radius-sm);
+  background-color: var(--lass-card);
+  color: var(--lass-ink-secondary);
+  font-family: var(--lass-font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.lass-vec-dim-select:focus-visible {
+  outline: 2px solid var(--lass-accent);
+  outline-offset: 1px;
+}
+
+.lass-result-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
 .lass-resize-fade {
   animation: lassFadeSlideIn 200ms var(--lass-ease) both;
 }

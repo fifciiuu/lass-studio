@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * LASS Studio — Immutable Cycling Presets Registry (js/core/presets.js)
- * Curated core, L1.1 vectors, and L1.2 innerProduct presets with recursive deepFreeze/deepClone (zero JSON.stringify).
+ * Curated core, L1.1 vectors, L1.2 innerProduct, and L1.3 matrices presets with recursive deepFreeze/deepClone (zero JSON.stringify).
  */
 (function (root) {
   "use strict";
@@ -181,6 +181,58 @@
         z: ["3", "0", "-1", "5"],
         targetLength: "2",
         expression: "||u||w + z"
+      }
+    ],
+    matrices: [
+      {
+        id: "mat-1",
+        title: "Non-Commutative Pair",
+        mode: "multiply",
+        c: "1",
+        d: "1",
+        k: 2,
+        A: [["1", "2"], ["4", "2"]],
+        B: [["2", "-1"], ["-1", "8"]]
+      },
+      {
+        id: "mat-2",
+        title: "Store X Revenue",
+        mode: "multiply",
+        c: "1",
+        d: "1",
+        k: 2,
+        A: [["40", "70", "60"], ["36", "63", "54"]],
+        B: [["34", "45"], ["52", "67"], ["93", "78"]]
+      },
+      {
+        id: "mat-3",
+        title: "Symmetric Diagonal",
+        mode: "classify",
+        c: "2",
+        d: "1",
+        k: 3,
+        A: [["3", "0", "0"], ["0", "-2", "0"], ["0", "0", "5"]],
+        B: [["1", "2", "-1"], ["2", "4", "3"], ["-1", "3", "0"]]
+      },
+      {
+        id: "mat-4",
+        title: "Upper Triangular Power",
+        mode: "power",
+        c: "1",
+        d: "-1",
+        k: 4,
+        A: [["1", "2", "0"], ["0", "1", "3"], ["0", "0", "1"]],
+        B: [["1", "0", "0"], ["0", "1", "0"], ["0", "0", "1"]]
+      },
+      {
+        id: "mat-5",
+        title: "Rectangular Combination",
+        mode: "combination",
+        c: "2",
+        d: "-3",
+        k: 2,
+        A: [["2", "-1", "3/2"], ["4", "0", "-2"]],
+        B: [["-1", "3", "1/2"], ["2", "-5", "4"]]
       }
     ]
   });

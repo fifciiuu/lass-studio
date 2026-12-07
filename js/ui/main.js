@@ -11,9 +11,9 @@
   ]);
 
   const ENABLED_FEATURES = Object.freeze({
-    "vectors.expression": false,
-    "vectors.innerProduct": false,
-    "vectors.unitCircle": false
+    "vectors.expression": true,
+    "vectors.innerProduct": true,
+    "vectors.unitCircle": true
   });
 
   const ERROR_TITLES = Object.freeze({
