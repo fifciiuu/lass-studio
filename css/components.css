@@ -3,22 +3,24 @@
 .lass-home-card {
   appearance: none;
   background-color: var(--lass-card);
-  border: 1px solid var(--lass-border);
+  border: 1px solid var(--lass-border-strong);
   border-radius: var(--lass-radius-md);
-  padding: 20px 24px;
+  padding: 20px 26px;
   font-family: var(--lass-font-sans);
   font-size: 1rem;
   font-weight: 600;
+  letter-spacing: -0.01em;
   color: var(--lass-ink);
   text-align: center;
-  box-shadow: var(--lass-shadow-card);
-  transition: transform 180ms var(--lass-ease), border-color 180ms var(--lass-ease), box-shadow 180ms var(--lass-ease), background-color 180ms var(--lass-ease);
+  box-shadow: inset 0 0 0 3px var(--lass-bg), var(--lass-shadow-card);
+  transition: transform 180ms var(--lass-ease), border-color 180ms var(--lass-ease), box-shadow 180ms var(--lass-ease), background-color 180ms var(--lass-ease), color 180ms var(--lass-ease);
 }
 
 .lass-home-card:hover {
   transform: translateY(-2px);
   border-color: var(--lass-accent);
-  box-shadow: var(--lass-shadow-float);
+  color: var(--lass-accent-ink);
+  box-shadow: inset 0 0 0 3px var(--lass-accent-wash), var(--lass-shadow-float);
 }
 
 .lass-home-card:active {
@@ -50,8 +52,8 @@
 
 .lass-topbar-tab.is-active {
   background-color: var(--lass-accent-wash);
-  color: var(--lass-accent-deep);
-  border-color: rgba(78, 154, 241, 0.35);
+  color: var(--lass-accent-ink);
+  border-color: rgba(78, 154, 241, 0.42);
 }
 
 .lass-topbar-tab:focus-visible {
@@ -64,8 +66,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   border: 1px solid var(--lass-border);
   border-radius: var(--lass-radius-md);
   background-color: var(--lass-card);
@@ -78,6 +80,11 @@
   background-color: var(--lass-accent-wash);
   border-color: var(--lass-accent);
   transform: translateY(-1px);
+}
+
+.lass-home-btn.is-active {
+  background-color: var(--lass-accent-wash);
+  border-color: rgba(78, 154, 241, 0.45);
 }
 
 .lass-home-btn:active {
@@ -95,15 +102,15 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 16px;
+  gap: 10px;
+  margin-bottom: 10px;
 }
 
 .lass-pill-bar {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 4px;
+  padding: 3px;
   background-color: var(--lass-bg-subtle);
   border: 1px solid var(--lass-border);
   border-radius: var(--lass-radius-pill);
@@ -114,9 +121,9 @@
   border: 1px solid transparent;
   background: transparent;
   border-radius: var(--lass-radius-pill);
-  padding: 6px 14px;
+  padding: 5px 13px;
   font-family: var(--lass-font-sans);
-  font-size: 0.875rem;
+  font-size: 0.84rem;
   font-weight: 600;
   color: var(--lass-ink-secondary);
   transition: background-color 180ms var(--lass-ease), color 180ms var(--lass-ease), box-shadow 180ms var(--lass-ease);
@@ -128,7 +135,7 @@
 
 .lass-pill.is-active {
   background-color: var(--lass-card);
-  color: var(--lass-accent-deep);
+  color: var(--lass-accent-ink);
   border-color: var(--lass-border);
   box-shadow: 0 1px 3px rgba(50, 43, 40, 0.06);
 }
@@ -143,7 +150,7 @@
   background-color: var(--lass-card);
   border: 1px solid var(--lass-border);
   border-radius: var(--lass-radius-lg);
-  padding: 16px 18px;
+  padding: 13px 16px;
   box-shadow: var(--lass-shadow-card);
   min-width: 0;
 }
@@ -153,9 +160,9 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding-bottom: 12px;
-  margin-bottom: 14px;
+  gap: 8px;
+  padding-bottom: 9px;
+  margin-bottom: 10px;
   border-bottom: 1px solid var(--lass-bg-subtle);
 }
 
@@ -184,17 +191,24 @@
 .lass-controls-col {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   width: 104px;
+}
+
+.lass-preset-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
 
 .lass-preset-caption {
   font-size: 0.75rem;
   color: var(--lass-ink-muted);
+  text-align: center;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  padding: 2px 2px 0;
+  padding: 0 2px;
 }
 
 /* Text-Only Action Buttons */
@@ -202,7 +216,7 @@
   appearance: none;
   border: 1px solid var(--lass-border);
   border-radius: var(--lass-radius-sm);
-  padding: 8px 10px;
+  padding: 7px 10px;
   font-family: var(--lass-font-sans);
   font-size: 0.84rem;
   font-weight: 600;
@@ -222,7 +236,7 @@
 .lass-btn-primary {
   background-color: var(--lass-accent-deep);
   border-color: var(--lass-accent-deep);
-  color: #FFFFFF;
+  color: var(--lass-card);
 }
 
 .lass-btn-primary:hover {
@@ -238,7 +252,7 @@
 .lass-btn-secondary:hover {
   background-color: var(--lass-accent-wash);
   border-color: var(--lass-accent);
-  color: var(--lass-accent-deep);
+  color: var(--lass-accent-ink);
 }
 
 .lass-btn-ghost {
@@ -280,8 +294,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   padding: 0;
   color: var(--lass-ink);
   transition: background-color 180ms var(--lass-ease), color 180ms var(--lass-ease);
@@ -289,7 +303,7 @@
 
 .lass-stepper-btn:hover:not(:disabled) {
   background-color: var(--lass-accent-wash);
-  color: var(--lass-accent-deep);
+  color: var(--lass-accent-ink);
 }
 
 .lass-stepper-btn:disabled {
@@ -315,7 +329,7 @@
 .lass-editors-area {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -323,7 +337,27 @@
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: 14px;
+  gap: 12px;
+}
+
+.lass-vec-sep {
+  align-self: center;
+  margin-top: 18px;
+  font-family: var(--lass-font-mono);
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--lass-ink-muted);
+  user-select: none;
+}
+
+.lass-scalar-box {
+  padding-top: 6px;
+}
+
+.lass-input-hint {
+  font-size: 0.75rem;
+  color: var(--lass-ink-muted);
+  line-height: 1.35;
 }
 
 .lass-vec-block {
@@ -339,34 +373,74 @@
 }
 
 .lass-vec-bracket {
+  position: relative;
   display: inline-flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 7px 9px;
-  border-left: 2px solid var(--lass-ink);
-  border-right: 2px solid var(--lass-ink);
-  border-radius: 5px;
+  gap: 5px;
+  padding: 6px 9px;
   background-color: var(--lass-bg);
 }
 
+.lass-vec-bracket::before,
+.lass-vec-bracket::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  border-top: 2px solid var(--lass-ink);
+  border-bottom: 2px solid var(--lass-ink);
+  pointer-events: none;
+}
+
+.lass-vec-bracket::before {
+  left: 0;
+  border-left: 2px solid var(--lass-ink);
+}
+
+.lass-vec-bracket::after {
+  right: 0;
+  border-right: 2px solid var(--lass-ink);
+}
+
 .lass-vec-bracket-target {
-  border-left-color: var(--lass-accent-deep);
-  border-right-color: var(--lass-accent-deep);
-  background-color: #F7FAFF;
+  background-color: var(--lass-accent-wash);
+}
+
+.lass-vec-bracket-target::before,
+.lass-vec-bracket-target::after {
+  border-color: var(--lass-accent-deep);
 }
 
 .lass-cell-input {
-  width: 68px;
-  padding: 6px 8px;
+  width: 66px;
+  padding: 5px 7px;
   border: 1px solid var(--lass-border-strong);
   border-radius: var(--lass-radius-sm);
   background-color: var(--lass-card);
   color: var(--lass-ink);
+  caret-color: var(--lass-accent-deep);
   font-family: var(--lass-font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 0.875rem;
+  font-size: 0.84rem;
   text-align: center;
   transition: border-color 180ms var(--lass-ease), background-color 180ms var(--lass-ease), box-shadow 180ms var(--lass-ease);
+}
+
+@media (max-width: 1120px) {
+  .lass-vec-row {
+    gap: 8px;
+  }
+
+  .lass-vec-bracket {
+    padding: 5px 7px;
+  }
+
+  .lass-cell-input {
+    width: 56px;
+    padding: 4px 5px;
+    font-size: 0.8125rem;
+  }
 }
 
 .lass-cell-input:focus {
@@ -391,9 +465,57 @@
   animation: lassFadeSlideIn 200ms var(--lass-ease) both;
 }
 
+/* Math Superscripts & Subscripts */
+.lass-root sup,
+.lass-root sub {
+  font-size: 0.74em;
+  line-height: 0;
+  position: relative;
+  vertical-align: baseline;
+}
+
+.lass-root sup {
+  top: -0.45em;
+}
+
+.lass-root sub {
+  bottom: -0.22em;
+}
+
+.lass-sup-transpose {
+  margin-left: 0.14em;
+  font-family: var(--lass-font-sans);
+  font-weight: 700;
+  font-size: 0.7em;
+  color: var(--lass-ink-secondary);
+}
+
 /* Answer Dock & Results */
 .lass-answer-dock {
-  transition: opacity 180ms var(--lass-ease);
+  transition: opacity 180ms var(--lass-ease), border-color 180ms var(--lass-ease), box-shadow 180ms var(--lass-ease);
+}
+
+@keyframes lassSolvePulse {
+  0% {
+    border-color: var(--lass-accent);
+    box-shadow: 0 0 0 3px var(--lass-accent-wash), var(--lass-shadow-card);
+    background-color: var(--lass-card);
+  }
+  100% {
+    border-color: var(--lass-border);
+    box-shadow: var(--lass-shadow-card);
+    background-color: var(--lass-card);
+  }
+}
+
+.lass-solve-pulse {
+  animation: lassSolvePulse 180ms var(--lass-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lass-solve-pulse {
+    animation: none;
+  }
 }
 
 .lass-answer-dock.is-stale .lass-result-grid {
@@ -401,8 +523,8 @@
 }
 
 .lass-stale-banner {
-  margin-bottom: 10px;
-  padding: 6px 10px;
+  margin-bottom: 8px;
+  padding: 5px 10px;
   border-radius: var(--lass-radius-sm);
   background-color: var(--lass-stale-wash);
   color: var(--lass-stale-ink);
@@ -413,16 +535,16 @@
 .lass-result-grid {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 7px;
 }
 
 .lass-result-item {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 8px 14px;
-  padding: 9px 12px;
+  gap: 6px 14px;
+  padding: 7px 11px;
   border-radius: var(--lass-radius-sm);
   background-color: var(--lass-bg);
   border: 1px solid var(--lass-border);
@@ -437,7 +559,7 @@
 .lass-result-value {
   font-family: var(--lass-font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 0.9rem;
+  font-size: 0.875rem;
   font-weight: 600;
   color: var(--lass-ink);
   word-break: break-word;
@@ -448,7 +570,7 @@
   align-items: center;
   padding: 3px 10px;
   border-radius: var(--lass-radius-pill);
-  font-size: 0.78rem;
+  font-size: 0.75rem;
   font-weight: 700;
 }
 
@@ -487,14 +609,41 @@
   padding: 4px 0;
 }
 
+.lass-mini-matrix-box {
+  position: relative;
+  display: inline-block;
+  padding: 2px 6px;
+  background-color: var(--lass-bg);
+}
+
+.lass-mini-matrix-box::before,
+.lass-mini-matrix-box::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 5px;
+  border-top: 2px solid var(--lass-ink);
+  border-bottom: 2px solid var(--lass-ink);
+  pointer-events: none;
+}
+
+.lass-mini-matrix-box::before {
+  left: 0;
+  border-left: 2px solid var(--lass-ink);
+}
+
+.lass-mini-matrix-box::after {
+  right: 0;
+  border-right: 2px solid var(--lass-ink);
+}
+
 .lass-mini-matrix {
   border-collapse: collapse;
-  border-left: 2px solid var(--lass-ink);
-  border-right: 2px solid var(--lass-ink);
-  background-color: var(--lass-bg);
+  background-color: transparent;
   font-family: var(--lass-font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 0.82rem;
+  font-size: 0.8125rem;
 }
 
 .lass-mini-matrix td {
@@ -514,7 +663,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-bottom: 10px;
+  margin-bottom: 0;
 }
 
 .lass-select {
@@ -545,25 +694,40 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-height: 28px;
+  padding: 3px 6px;
+  border-radius: var(--lass-radius-sm);
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--lass-ink-secondary);
+  transition: background-color 180ms var(--lass-ease), color 180ms var(--lass-ease);
+}
+
+.lass-check-label:hover {
+  background-color: var(--lass-bg-subtle);
+  color: var(--lass-ink);
 }
 
 .lass-check-label input[type="checkbox"] {
   accent-color: var(--lass-accent-deep);
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
+  margin: 0;
 }
 
 .lass-canvas-frame {
   position: relative;
   width: 100%;
-  height: 340px;
+  height: 316px;
   border-radius: var(--lass-radius-md);
   border: 1px solid var(--lass-border);
   background-color: var(--lass-bg);
   overflow: hidden;
+  transition: height 200ms var(--lass-ease);
+}
+
+.lass-canvas-frame.is-non-2d {
+  height: 132px;
 }
 
 .lass-canvas {
@@ -580,24 +744,35 @@
   justify-content: center;
   padding: 20px;
   text-align: center;
-  font-size: 0.9rem;
+  font-size: 0.875rem;
   font-weight: 600;
   color: var(--lass-ink-secondary);
-  background-color: rgba(252, 249, 242, 0.92);
+  background-color: rgba(252, 249, 242, 0.94);
+  z-index: var(--z-base);
+}
+
+.lass-canvas-notice[hidden],
+.lass-canvas-notice.lass-is-hidden {
+  display: none !important;
+}
+
+.lass-canvas-notice-copy {
+  display: inline;
+  line-height: 1.45;
 }
 
 .lass-legend {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  padding-top: 10px;
+  padding-top: 8px;
 }
 
 .lass-legend-item {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.78rem;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--lass-ink-secondary);
 }
@@ -622,7 +797,7 @@
 
 .lass-toast-card {
   pointer-events: auto;
-  background-color: #FFF9F9;
+  background-color: var(--lass-coral-wash);
   border: 1px solid rgba(217, 107, 112, 0.6);
   border-radius: var(--lass-radius-md);
   padding: 12px 16px;
@@ -631,16 +806,48 @@
   animation: lassFadeSlideIn 190ms var(--lass-ease) both;
 }
 
-.lass-toast-code {
-  font-family: var(--lass-font-mono);
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: var(--lass-coral-ink);
+.lass-toast-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   margin-bottom: 3px;
 }
 
+.lass-toast-code {
+  font-family: var(--lass-font-sans);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--lass-coral-ink);
+}
+
+.lass-toast-close {
+  appearance: none;
+  border: none;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin: -4px -6px -4px 0;
+  border-radius: var(--lass-radius-sm);
+  color: var(--lass-ink-secondary);
+  transition: background-color 180ms var(--lass-ease), color 180ms var(--lass-ease);
+}
+
+.lass-toast-close:hover {
+  background-color: var(--lass-coral-wash);
+  color: var(--lass-coral-ink);
+}
+
+.lass-toast-close:focus-visible {
+  outline: 2px solid var(--lass-accent);
+  outline-offset: 1px;
+}
+
 .lass-toast-msg {
-  font-size: 0.85rem;
+  font-size: 0.84rem;
   color: var(--lass-ink);
   line-height: 1.4;
 }
@@ -653,7 +860,7 @@
   margin-left: -14px;
   margin-top: -14px;
   border-radius: 50%;
-  border: 1.5px solid #4E9AF1;
+  border: 1.5px solid var(--lass-accent);
   background: rgba(78, 154, 241, 0.14);
   pointer-events: none;
   z-index: var(--z-toast);

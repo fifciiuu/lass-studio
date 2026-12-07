@@ -188,8 +188,9 @@
   /** @param {any[]} comps */
   function makeVector(comps) {
     const isExact = comps.every((c) => c.isExact);
-    const isRational = comps.every((c) => c.isRational);
-    return Object.freeze({ kind: "vector", dim: comps.length, isExact, isRational, isFallback: !isExact, fractions: isRational ? Object.freeze(comps.map((c) => c.coef)) : null, components: Object.freeze(comps.slice()), approx: Object.freeze(comps.map((c) => c.approx)), text: `[${comps.map((c) => c.text).join(", ")}]` });
+    const isRational = isExact && comps.every((c) => c.isRational);
+    const out = isExact ? comps.slice() : comps.map((c) => (c.isExact ? fallbackScalar(c.approx) : c));
+    return Object.freeze({ kind: "vector", dim: out.length, isExact, isRational, isFallback: !isExact, fractions: isRational ? Object.freeze(out.map((c) => c.coef)) : null, components: Object.freeze(out), approx: Object.freeze(out.map((c) => c.approx)), text: `[${out.map((c) => c.text).join(", ")}]` });
   }
   /** Combine matching radicals c1*sqrt(r) +/- c2*sqrt(r) exactly; else 4-decimal fallback. */
   function scalarAddSub(a, b, isAdd) {

@@ -189,15 +189,21 @@
       }
 
       if (Array.isArray(scene.vectors)) {
+        /** @type {[number, number][]} */
+        const placed = [];
         for (const vec of scene.vectors) {
           const [sx0, sy0] = toScreen(vec.x0 || 0, vec.y0 || 0, b, w, h);
           const [sx1, sy1] = toScreen(vec.x || 0, vec.y || 0, b, w, h);
           drawArrow(sx0, sy0, sx1, sy1, vec.color || "#2F6FD6", Boolean(vec.dashed), 2.5);
           if (vec.label) {
             const dx = sx1 - sx0, dy = sy1 - sy0, len = Math.hypot(dx, dy);
-            const lx = len < 1e-6 ? sx0 + 12 : sx1 + (-dy / len) * 12 + (dx / len) * 8;
-            const ly = len < 1e-6 ? sy0 - 12 : sy1 + (dx / len) * 12 + (dy / len) * 8;
-            drawHaloText(vec.label, lx, ly, vec.color || "#2F6FD6", w, h, "center");
+            let lx = Math.max(18, Math.min(w - 18, len < 1e-6 ? sx0 + 14 : sx1 + (-dy / len) * 12 + (dx / len) * 8));
+            let ly = Math.max(16, Math.min(h - 16, len < 1e-6 ? sy0 - 12 : sy1 + (dx / len) * 12 + (dy / len) * 8));
+            for (let k = 0; k < 4 && placed.some(([px, py]) => Math.hypot(lx - px, ly - py) < 17); k++) {
+              ly = ly + 16 <= h - 16 ? ly + 16 : Math.max(16, ly - 32);
+            }
+            placed.push([lx, ly]);
+            drawHaloText(vec.label, lx, ly, vec.labelColor || vec.color || "#1F56B0", w, h, "center");
           }
         }
       }

@@ -125,6 +125,63 @@
         generators: [["1", "2", "-1", "3"], ["2", "4", "-2", "6"], ["-1", "0", "3", "1"]],
         target: ["0", "0", "0", "0"]
       }
+    ],
+    innerProduct: [
+      {
+        id: "ip-1",
+        title: "Orthogonal Planar Pair",
+        dim: 2,
+        u: ["3", "4"],
+        v: ["-4", "3"],
+        w: ["1", "0"],
+        z: ["0", "1"],
+        targetLength: "1",
+        expression: "(u.v)w + ||u||z"
+      },
+      {
+        id: "ip-2",
+        title: "Rational Norm Scaling",
+        dim: 3,
+        u: ["2", "-1", "2"],
+        v: ["1", "2", "2"],
+        w: ["0", "3", "-4"],
+        z: ["1", "0", "-1"],
+        targetLength: "5",
+        expression: "(5 / ||u||)u"
+      },
+      {
+        id: "ip-3",
+        title: "Radical Norm Scaling",
+        dim: 3,
+        u: ["2", "0", "4"],
+        v: ["1", "3", "-2"],
+        w: ["0", "1", "0"],
+        z: ["-1", "2", "1"],
+        targetLength: "3",
+        expression: "(3 / ||u||)u"
+      },
+      {
+        id: "ip-4",
+        title: "Collinear Equality",
+        dim: 3,
+        u: ["1", "-2", "3"],
+        v: ["2", "-4", "6"],
+        w: ["-1", "2", "-3"],
+        z: ["0", "0", "0"],
+        targetLength: "7",
+        expression: "||u + v|| - ||u|| - ||v||"
+      },
+      {
+        id: "ip-5",
+        title: "Cross-Space Fallback",
+        dim: 3,
+        u: ["1", "3", "-2"],
+        v: ["2", "-1", "1"],
+        w: ["-1", "2", "3", "-2"],
+        z: ["3", "0", "-1", "5"],
+        targetLength: "2",
+        expression: "||u||w + z"
+      }
     ]
   });
 

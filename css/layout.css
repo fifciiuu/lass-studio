@@ -36,7 +36,7 @@
   grid-template-columns: auto 1fr auto;
   align-items: center;
   gap: 16px;
-  padding: 10px 24px;
+  padding: 8px 24px;
   background-color: rgba(252, 249, 242, 0.94);
   border-bottom: 1px solid var(--lass-border);
   white-space: nowrap;
@@ -134,7 +134,8 @@
 
 .lass-home-title {
   margin: 0;
-  font-size: clamp(1.85rem, 2.8vw, 2.35rem);
+  font-size: 2rem;
+  line-height: 1.2;
   font-weight: 700;
   letter-spacing: -0.025em;
   color: var(--lass-ink);
@@ -161,14 +162,14 @@
 .lass-workspace {
   max-width: 1280px;
   margin: 0 auto;
-  padding: 20px 24px 28px;
+  padding: 12px 24px 16px;
   min-width: 0;
 }
 
 .lass-vectors-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.12fr) minmax(320px, 0.88fr);
-  gap: 20px;
+  grid-template-columns: minmax(0, 1.1fr) minmax(320px, 0.9fr);
+  gap: 16px;
   align-items: start;
   min-width: 0;
 }
@@ -176,9 +177,20 @@
 .lass-vectors-col {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
   min-width: 0;
   max-width: 100%;
+}
+
+@media (max-width: 1120px) {
+  .lass-workspace {
+    padding: 10px 18px 14px;
+  }
+
+  .lass-vectors-grid {
+    grid-template-columns: minmax(0, 1.16fr) minmax(290px, 0.84fr);
+    gap: 14px;
+  }
 }
 
 @media (max-width: 900px) {
@@ -188,9 +200,9 @@
 }
 
 /* View & Mode Visibility + Smooth 180ms-220ms Transitions */
-.lass-view[hidden],
-.lass-mode-pane[hidden],
-.lass-hidden[hidden] {
+[hidden],
+.lass-root [hidden],
+.lass-is-hidden {
   display: none !important;
 }
 

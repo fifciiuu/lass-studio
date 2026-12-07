@@ -16,8 +16,23 @@
     "vectors.unitCircle": false
   });
 
+  const ERROR_TITLES = Object.freeze({
+    INVALID_INPUT: "Invalid Input",
+    DIVIDE_BY_ZERO: "Division by Zero",
+    DIMENSION_MISMATCH: "Dimension Mismatch",
+    SCALAR_VECTOR_ADD: "Scalar and Vector Addition",
+    ZERO_VECTOR: "Zero Vector",
+    NOT_SQUARE: "Non-Square Matrix",
+    INVALID_EXPONENT: "Invalid Exponent",
+    SINGULAR_MATRIX: "Singular Matrix",
+    DUPLICATE_X_VALUES: "Duplicate X Coordinates",
+    UNSUPPORTED_METHOD_SIZE: "Unsupported Matrix Size",
+    SIZE_LIMIT_EXCEEDED: "Size Limit Exceeded"
+  });
+
   let activeView = "home";
   let initialized = false;
+  let hasNavigated = false;
   /** @type {Record<string, HTMLButtonElement>} */
   const topbarButtons = {};
 
@@ -47,12 +62,34 @@
     card.className = "lass-toast-card";
     card.setAttribute("role", "alert");
     card.setAttribute("aria-live", "polite");
-    if (code) {
-      const codeEl = document.createElement("div");
-      codeEl.className = "lass-toast-code";
-      codeEl.textContent = code;
-      card.appendChild(codeEl);
-    }
+    if (code) card.dataset.code = code;
+
+    const head = document.createElement("div");
+    head.className = "lass-toast-head";
+    const codeEl = document.createElement("div");
+    codeEl.className = "lass-toast-code";
+    codeEl.textContent = (code && ERROR_TITLES[code]) ? ERROR_TITLES[code] : (code || "Input Alert");
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "lass-toast-close";
+    closeBtn.setAttribute("aria-label", "Dismiss alert");
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("width", "14");
+    svg.setAttribute("height", "14");
+    svg.setAttribute("viewBox", "0 0 14 14");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("aria-hidden", "true");
+    const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    p.setAttribute("d", "M3.5 3.5L10.5 10.5M10.5 3.5L3.5 10.5");
+    p.setAttribute("stroke", "currentColor");
+    p.setAttribute("stroke-width", "1.75");
+    p.setAttribute("stroke-linecap", "round");
+    svg.appendChild(p);
+    closeBtn.appendChild(svg);
+    closeBtn.addEventListener("click", clearToast);
+    head.append(codeEl, closeBtn);
+    card.appendChild(head);
+
     const msgEl = document.createElement("div");
     msgEl.className = "lass-toast-msg";
     msgEl.textContent = message;
@@ -64,6 +101,7 @@
   function navigateTo(viewId) {
     if (typeof document === "undefined") return;
     const target = viewId === "home" || hasTab(viewId) ? viewId : "home";
+    if (hasNavigated && activeView === target) return;
     const LASS = root.LASS || {};
 
     if (activeView !== "home" && activeView !== target) {
@@ -102,7 +140,15 @@
       }
     }
 
+    const homeBtn = document.getElementById("lass-home-btn");
+    if (homeBtn) {
+      homeBtn.classList.toggle("is-active", target === "home");
+      if (target === "home") homeBtn.setAttribute("aria-current", "page");
+      else homeBtn.removeAttribute("aria-current");
+    }
+
     activeView = target;
+    hasNavigated = true;
     clearToast();
 
     if (target !== "home") {
@@ -163,6 +209,10 @@
     if (homeBtn) homeBtn.addEventListener("click", () => navigateTo("home"));
     if (brandBtn) brandBtn.addEventListener("click", () => navigateTo("home"));
 
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") clearToast();
+    });
+
     document.addEventListener("pointerdown", (e) => {
       if (e.pointerType === "touch" || e.button !== 0) return;
       spawnInkPulse(e.clientX, e.clientY);
@@ -176,11 +226,6 @@
     });
 
     navigateTo("home");
-  }
-
-  if (typeof document !== "undefined") {
-    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
-    else init();
   }
 
   const api = Object.freeze({
@@ -197,4 +242,9 @@
 
   root.LASS = root.LASS || {};
   root.LASS.main = api;
+
+  if (typeof document !== "undefined") {
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+    else init();
+  }
 })(typeof globalThis !== "undefined" ? globalThis : window);
