@@ -8,13 +8,20 @@
 
   const ENABLED_TABS = Object.freeze([
     Object.freeze({ id: "vectors", label: "Vectors", moduleKey: "tabVectors" }),
-    Object.freeze({ id: "matrices", label: "Matrices", moduleKey: "tabMatrices" })
+    Object.freeze({ id: "matrices", label: "Matrices", moduleKey: "tabMatrices" }),
+    Object.freeze({ id: "gaussJordan", label: "Gauss-Jordan", moduleKey: "tabGaussJordan" })
   ]);
 
   const ENABLED_FEATURES = Object.freeze({
     "vectors.expression": true,
     "vectors.innerProduct": true,
-    "vectors.unitCircle": true
+    "vectors.unitCircle": true,
+    "gaussJordan.homogeneous": false,
+    "gaussJordan.inverse": false,
+    "gaussJordan.shortcut2x2": false,
+    "gaussJordan.solveByInverse": false,
+    "gaussJordan.elementaryFactors": false,
+    "gaussJordan.singularityBadge": false
   });
 
   const ERROR_TITLES = Object.freeze({
@@ -189,6 +196,14 @@
       add("path", { d: "M9 28L18 11M18 11L13.6 13.1M18 11L18.9 15.8", stroke: "#2F6FD6", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" });
       add("path", { d: "M9 28L28 21M28 21L23.5 19.6M28 21L25.4 24.8", stroke: "#569E74", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" });
       add("circle", { cx: "9", cy: "28", r: "2.4", fill: "#FFFFFF", stroke: "#322B28", "stroke-width": "1.6" });
+    } else if (tabId === "gaussJordan") {
+      // Stepped echelon stairs motif (duotone espresso linework + sky-blueberry/matcha pivot highlights)
+      add("path", { d: "M10.5 11H27.5V27H22V21.5H16V16H10.5V11Z", fill: "#E7F2FE" });
+      add("path", { d: "M10.5 16H16V21.5H22V27H27.5", stroke: "#4E9AF1", "stroke-width": "1.75", "stroke-linecap": "round", "stroke-linejoin": "round" });
+      add("circle", { cx: "13.25", cy: "13.5", r: "2", fill: "#2F6FD6" });
+      add("circle", { cx: "19", cy: "18.75", r: "2", fill: "#569E74" });
+      add("circle", { cx: "24.75", cy: "24.25", r: "2", fill: "#2F6FD6" });
+      add("path", { d: "M10.5 7.5H7.5V30.5H10.5M27.5 7.5H30.5V30.5H27.5", stroke: "#322B28", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" });
     } else {
       add("rect", { x: "11.5", y: "10", width: "6.5", height: "6.5", rx: "2", fill: "#E7F2FE", stroke: "#4E9AF1", "stroke-width": "1.4" });
       add("rect", { x: "20", y: "10", width: "6.5", height: "6.5", rx: "2", fill: "#FCF9F2", stroke: "#CFC5B2", "stroke-width": "1.4" });
@@ -254,6 +269,7 @@
       const mod = tab ? LASS[tab.moduleKey] : null;
       if (mod && typeof mod.onTabDeactivate === "function") mod.onTabDeactivate();
       if (LASS.matrixMotion && typeof LASS.matrixMotion.cancel === "function") LASS.matrixMotion.cancel();
+      if (LASS.timelineStage && typeof LASS.timelineStage.stop === "function") LASS.timelineStage.stop();
     });
 
     navigateTo("home");
