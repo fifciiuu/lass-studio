@@ -231,6 +231,7 @@
     sliderEl.className = "lass-stage-slider";
     sliderEl.min = "0";
     sliderEl.max = "0";
+    sliderEl.step = "1";
     sliderEl.value = "0";
     sliderEl.disabled = true;
     sliderEl.setAttribute("aria-label", "Timeline step position");
@@ -291,6 +292,7 @@
       if (total <= 1) {
         sliderEl.min = "0";
         sliderEl.max = "0";
+        sliderEl.step = "1";
         sliderEl.value = "0";
         sliderEl.disabled = true;
         prevBtn.disabled = true;
@@ -306,6 +308,7 @@
 
       sliderEl.min = "0";
       sliderEl.max = String(total - 1);
+      sliderEl.step = "1";
       sliderEl.value = String(currentStepIndex);
       sliderEl.disabled = false;
 
@@ -438,7 +441,7 @@
       isAutoPlaying = false;
       isAnimating = false;
       const motion = getMotion();
-      if (motion && liveGridEl) motion.cancel(liveGridEl);
+      if (motion && typeof motion.cancel === "function") motion.cancel(liveGridEl || undefined);
       syncControls();
     }
 
@@ -681,13 +684,26 @@
     });
 
     // Instant non-animated range slider — permanently active even mid-playback
-    sliderEl.addEventListener("input", () => {
+    /** @param {Event} [event] */
+    function handleSliderScrub(event) {
       if (steps.length <= 1) return;
+      const rawTarget = Number(sliderEl.value);
+      const target = Number.isFinite(rawTarget)
+        ? Math.max(0, Math.min(steps.length - 1, Math.round(rawTarget)))
+        : currentStepIndex;
+      if (event && event.type === "change" && target === currentStepIndex && !isAutoPlaying && !isAnimating) {
+        return;
+      }
+      currentStepIndex = target;
       stopStage();
-      const target = Math.max(0, Math.min(steps.length - 1, Number(sliderEl.value)));
+      const motion = getMotion();
+      if (motion && typeof motion.cancel === "function") motion.cancel();
       const token = ++playToken;
       transitionTo(target, { instant: true, token });
-    });
+    }
+
+    sliderEl.addEventListener("input", handleSliderScrub);
+    sliderEl.addEventListener("change", handleSliderScrub);
 
     // Event delegation on Full Proof cards so clicking a step selects it for Stage View
     proofPaneEl.addEventListener("click", (e) => {
@@ -697,6 +713,7 @@
       if (Number.isInteger(idx) && idx >= 0 && idx < steps.length) {
         currentStepIndex = idx;
         syncProofHighlight();
+        syncControls();
         notifyStepChange();
       }
     });
