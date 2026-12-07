@@ -180,7 +180,7 @@
     const comps = vecU.map((entry) => ExactRadical.fromTerms(entry.mul(scaleCoef), scaleRad));
     const isRational = comps.every((c) => c.isRational);
     return Object.freeze({
-      kind: "vector", dim: comps.length, isExact: true, isRational,
+      kind: "vector", dim: comps.length, isExact: true, isRational, isFallback: false,
       fractions: isRational ? Object.freeze(comps.map((c) => c.coef)) : null,
       components: Object.freeze(comps), approx: Object.freeze(comps.map((c) => c.approx)),
       text: `[${comps.map((c) => c.text).join(", ")}]`,

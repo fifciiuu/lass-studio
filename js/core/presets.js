@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * LASS Studio — Immutable Cycling Presets Registry (js/core/presets.js)
- * Pass 0 stub with recursive deepFreeze() and deepClone() (strictly zero JSON serializing).
+ * Curated core, L1.1 vectors, and L1.2 innerProduct presets with recursive deepFreeze/deepClone (zero JSON.stringify).
  */
 (function (root) {
   "use strict";
