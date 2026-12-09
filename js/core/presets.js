@@ -1,8 +1,8 @@
 // @ts-check
 /**
  * LASS Studio — Immutable Cycling Presets Registry (js/core/presets.js)
- * Curated core, L1.1 vectors, L1.2 innerProduct, L1.3 matrices, L2.1 gaussJordan, and L2.2 inversion presets
- * with recursive deepFreeze/deepClone (zero JSON.stringify).
+ * Curated core, L1.1 vectors, L1.2 innerProduct, L1.3 matrices, L2.1 gaussJordan, L2.2 inversion,
+ * and L2.3/2.4 determinants presets with recursive deepFreeze/deepClone (zero JSON.stringify).
  */
 (function (root) {
   "use strict";
@@ -329,6 +329,85 @@
         method: "gaussJordan",
         A: [["1", "2", "-1", "3"], ["2", "4", "1", "0"], ["3", "6", "0", "3"]],
         b: ["0", "0", "0"]
+      }
+    ],
+    determinants: [
+      {
+        id: "det-1",
+        title: "3x3 Diagonal Rule",
+        method: "diagonal3x3",
+        A: [["2", "-2", "1"], ["1", "0", "1"], ["3", "1", "1"]],
+        matrix: [["2", "-2", "1"], ["1", "0", "1"], ["3", "1", "1"]]
+      },
+      {
+        id: "det-2",
+        title: "Midterm Sparse 5x5",
+        method: "permutation",
+        A: [
+          ["0", "2", "0", "0", "4"],
+          ["2", "0", "3", "0", "1"],
+          ["0", "4", "0", "0", "0"],
+          ["0", "1", "0", "3", "0"],
+          ["0", "0", "2", "0", "0"]
+        ],
+        matrix: [
+          ["0", "2", "0", "0", "4"],
+          ["2", "0", "3", "0", "1"],
+          ["0", "4", "0", "0", "0"],
+          ["0", "1", "0", "3", "0"],
+          ["0", "0", "2", "0", "0"]
+        ]
+      },
+      {
+        id: "det-3",
+        title: "4x4 Row-Col Reduction",
+        method: "reduction",
+        A: [
+          ["5", "4", "2", "1"],
+          ["2", "3", "1", "-2"],
+          ["-5", "-7", "-3", "9"],
+          ["1", "-2", "-1", "4"]
+        ],
+        matrix: [
+          ["5", "4", "2", "1"],
+          ["2", "3", "1", "-2"],
+          ["-5", "-7", "-3", "9"],
+          ["1", "-2", "-1", "4"]
+        ]
+      },
+      {
+        id: "det-4",
+        title: "Midterm Dense 5x5",
+        method: "reduction",
+        A: [
+          ["1", "2", "4", "1", "2"],
+          ["3", "1", "-2", "4", "2"],
+          ["1", "-2", "-1", "2", "1"],
+          ["1", "1", "-2", "1", "-2"],
+          ["2", "-4", "1", "0", "1"]
+        ],
+        matrix: [
+          ["1", "2", "4", "1", "2"],
+          ["3", "1", "-2", "4", "2"],
+          ["1", "-2", "-1", "2", "1"],
+          ["1", "1", "-2", "1", "-2"],
+          ["2", "-4", "1", "0", "1"]
+        ]
+      },
+      {
+        id: "det-5",
+        title: "Singular Zero Pivot",
+        method: "reduction",
+        A: [
+          ["1", "2", "3"],
+          ["0", "0", "4"],
+          ["0", "0", "5"]
+        ],
+        matrix: [
+          ["1", "2", "3"],
+          ["0", "0", "4"],
+          ["0", "0", "5"]
+        ]
       }
     ]
   });
