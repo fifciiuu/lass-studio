@@ -16,12 +16,12 @@
     "vectors.expression": true,
     "vectors.innerProduct": true,
     "vectors.unitCircle": true,
-    "gaussJordan.homogeneous": false,
-    "gaussJordan.inverse": false,
-    "gaussJordan.shortcut2x2": false,
-    "gaussJordan.solveByInverse": false,
-    "gaussJordan.elementaryFactors": false,
-    "gaussJordan.singularityBadge": false
+    "gaussJordan.homogeneous": true,
+    "gaussJordan.inverse": true,
+    "gaussJordan.shortcut2x2": true,
+    "gaussJordan.solveByInverse": true,
+    "gaussJordan.elementaryFactors": true,
+    "gaussJordan.singularityBadge": true
   });
 
   const ERROR_TITLES = Object.freeze({
@@ -277,18 +277,33 @@
 
   /**
    * Pipe an exact matrix result into an active registered workspace receiver.
+   * Supports direct workspace tab IDs ("matrices", "gaussJordan", "determinants") as well as
+   * "invert", which routes any square matrix straight into Gauss-Jordan's Matrix Inverse ([A | I]) mode.
    * @param {string} targetId
    * @param {Array<Array<any>>} matrix
+   * @param {Record<string, any>} [options]
    * @returns {boolean}
    */
-  function sendMatrixTo(targetId, matrix) {
-    if (!hasTab(targetId)) return false;
+  function sendMatrixTo(targetId, matrix, options) {
+    if (!Array.isArray(matrix) || matrix.length === 0 || !Array.isArray(matrix[0])) return false;
     const LASS = root.LASS || {};
+
+    if (targetId === "invert") {
+      if (!hasTab("gaussJordan") || !hasFeature("gaussJordan.inverse")) return false;
+      if (matrix.length !== matrix[0].length) return false;
+      const gjMod = LASS.tabGaussJordan;
+      if (!gjMod || typeof gjMod.receiveMatrix !== "function") return false;
+      navigateTo("gaussJordan");
+      gjMod.receiveMatrix(matrix, { mode: "inverse", method: "gaussJordan" });
+      return true;
+    }
+
+    if (!hasTab(targetId)) return false;
     const tab = ENABLED_TABS.find((t) => t.id === targetId);
     const mod = tab ? LASS[tab.moduleKey] : null;
     if (!mod || typeof mod.receiveMatrix !== "function") return false;
     navigateTo(targetId);
-    mod.receiveMatrix(matrix);
+    mod.receiveMatrix(matrix, options);
     return true;
   }
 

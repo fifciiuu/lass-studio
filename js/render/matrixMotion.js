@@ -120,6 +120,11 @@
   /** @param {HTMLElement} gridEl */
   function cancelGrid(gridEl) {
     for (const rec of Array.from(activeRecords)) if (rec.gridEl === gridEl) rec.abort();
+    if (!gridEl || typeof gridEl.querySelectorAll !== "function") return;
+    const leftovers = gridEl.querySelectorAll(".odometer-drum, .lass-swap-halo");
+    for (let i = 0; i < leftovers.length; i++) leftovers[i].remove();
+    const spinning = gridEl.querySelectorAll(".lass-cell.is-spinning");
+    for (let i = 0; i < spinning.length; i++) restoreCell(/** @type {HTMLElement} */ (spinning[i]));
   }
 
   /** Immediately cancel active motion (for one grid or globally across document). @param {HTMLElement} [targetGridEl] */
@@ -167,6 +172,7 @@
       return;
     }
     applyColWidths(gridEl, st.expandedChars);
+    void gridEl.offsetWidth;
     const token = ++motionToken;
     gridTokens.set(gridEl, token);
     let mutated = 0, finished = 0, done = false;
@@ -246,10 +252,11 @@
         const node = ensureContentNode(st.cells[r][c]);
         if (node instanceof HTMLInputElement) lockInput(node);
         node.style.transition = `opacity ${SWAP_OUT_MS}ms ease-out`;
-        node.style.opacity = "0";
         affected.push({ r, c, node });
       }
     }
+    void gridEl.offsetWidth;
+    for (let i = 0; i < affected.length; i++) affected[i].node.style.opacity = "0";
     let done = false;
     /** @type {Array<ReturnType<typeof setTimeout>>} */
     const timers = [];

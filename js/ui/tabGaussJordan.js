@@ -1,19 +1,31 @@
 // @ts-check
 /**
- * LASS Studio — Lesson 2.1 Gauss-Jordan & Echelon Audit Workspace (js/ui/tabGaussJordan.js)
- * Strict L2.1 scope: Linear System solver (A, b -> parametric Answer Dock + CONTRADICTION highlights)
- * and Echelon Audit (single matrix A -> REF/RREF stage + live independent R1-R4 badges).
- * All L2.2 features remain gated OFF via ENABLED_FEATURES. Zero raw innerHTML, zero native title=.
+ * LASS Studio — Lesson 2.1 & 2.2 Gauss-Jordan, Homogeneous Systems & Matrix Inversion Workspace (js/ui/tabGaussJordan.js)
+ * Modes: Linear System, Echelon Audit, Homogeneous, Matrix Inverse ([A | I] & 2x2 Shortcut + optional b),
+ * and Elementary Factorization (A = E_1^-1 ... E_k^-1), plus committed Nonsingular/Singular status badge.
+ * Zero raw innerHTML, zero native title=, zero emojis, zero <input type="number">.
  */
 (function (root) {
   "use strict";
 
-  const RULE_META = Object.freeze([
-    Object.freeze({ key: "R1", label: "Zero rows at bottom" }),
-    Object.freeze({ key: "R2", label: "Leading entries equal 1" }),
-    Object.freeze({ key: "R3", label: "Leading entries step right" }),
-    Object.freeze({ key: "R4", label: "Leading columns zero elsewhere" })
+  const MODE_CATALOG = Object.freeze([
+    Object.freeze({ id: "system", label: "Linear System", feature: null }),
+    Object.freeze({ id: "audit", label: "Echelon Audit", feature: null }),
+    Object.freeze({ id: "homogeneous", label: "Homogeneous", feature: "gaussJordan.homogeneous" }),
+    Object.freeze({ id: "inverse", label: "Matrix Inverse", feature: "gaussJordan.inverse" }),
+    Object.freeze({ id: "factor", label: "Elementary Factorization", feature: "gaussJordan.elementaryFactors" })
   ]);
+
+  /** @type {Record<string, any>} */
+  const st = {
+    initialized: false, mode: "system", activeModes: [], auditTarget: "rref", inverseMethod: "gaussJordan",
+    useInverseB: false, presetIndex: { system: 0, audit: 4, homogeneous: 4, inverse: 0, factor: 0 },
+    lastExportMatrix: [], matrixA: null, controlRail: null, stageCtrl: null, bInputs: [],
+    bWrapEl: null, bBracketEl: null, auditPanelEl: null, auditControlsEl: null, inverseControlsEl: null,
+    inverseBWrapEl: null, inverseBCheckEl: null, singularityBadgeSlotEl: null, auditBadgeHostEl: null,
+    auditClassEl: null, dockCardEl: null, dockStaleEl: null, dockBodyEl: null, sendBarEl: null,
+    modePills: {}, formPills: {}, invMethodPills: {}
+  };
 
   /** @param {string} tag @param {string} [cls] @param {string} [text] @returns {HTMLElement} */
   function el(tag, cls, text) {
@@ -22,135 +34,170 @@
     if (text !== undefined) node.textContent = text;
     return node;
   }
-
+  /** @param {"matcha" | "coral" | "neutral"} tone @param {string} text @returns {HTMLSpanElement} */
+  function badge(tone, text) { return /** @type {HTMLSpanElement} */ (el("span", `lass-badge lass-badge-${tone}`, text)); }
+  /** @param {...Node} nodes @returns {HTMLElement} */
+  function makeBadgeRow(...nodes) { const row = el("div", "lass-badge-row"); row.append(...nodes); return row; }
   /** @returns {any} */
-  function L() {
-    return root.LASS || {};
+  function L() { return root.LASS || {}; }
+  /** @param {string | null} key @returns {boolean} */
+  function isFeatureEnabled(key) {
+    if (!key) return true;
+    const main = L().main;
+    return Boolean(main && typeof main.hasFeature === "function" && main.hasFeature(key));
+  }
+  /** @param {string} m @returns {"gaussJordan" | "inversion"} */
+  function getPresetGroup(m) { return (m === "system" || m === "audit") ? "gaussJordan" : "inversion"; }
+  /** @returns {boolean} */
+  function needsVectorB() {
+    return st.mode === "system" || (st.mode === "inverse" && st.useInverseB && isFeatureEnabled("gaussJordan.solveByInverse"));
+  }
+  /** @param {string} singular @param {string} plural @param {readonly number[]} indices @returns {string} */
+  function formatIndexList(singular, plural, indices) {
+    const nums = indices.map((idx) => String(idx + 1));
+    if (nums.length === 1) return `${singular} ${nums[0]}`;
+    if (nums.length === 2) return `${plural} ${nums[0]} and ${nums[1]}`;
+    return `${plural} ${nums.slice(0, -1).join(", ")}, and ${nums[nums.length - 1]}`;
+  }
+  /** @param {readonly number[]} cols @returns {string} */
+  function formatPivotCols(cols) { return cols.length > 0 ? cols.map((c) => `Column ${c + 1}`).join(", ") : "None"; }
+  /** @param {readonly (readonly any[])[]} M @param {number} maxCols @returns {any[][]} */
+  function extractPipeMatrix(M, maxCols) {
+    if (!M || M.length === 0) return [];
+    const cols = Math.min(M[0].length, maxCols);
+    return M.map((row) => row.slice(0, cols));
+  }
+  /** @param {Record<string, HTMLButtonElement>} pillMap @param {string} activeId */
+  function syncPillGroup(pillMap, activeId) {
+    for (const k of Object.keys(pillMap)) {
+      const active = k === activeId;
+      pillMap[k].classList.toggle("is-active", active);
+      pillMap[k].setAttribute("aria-selected", String(active));
+      pillMap[k].tabIndex = active ? 0 : -1;
+    }
   }
 
-  let initialized = false;
-  /** @type {"system" | "audit"} */
-  let mode = "system";
-  /** @type {"rref" | "ref"} */
-  let auditTarget = "rref";
-  /** @type {{ system: number, audit: number }} */
-  const presetIndex = { system: 0, audit: 4 };
-  /** @type {any[][]} */
-  let lastExportMatrix = [];
+  /** @param {string} msg @param {string} [code] */
+  function showToast(msg, code) { const m = L().main; if (m && typeof m.showToast === "function") m.showToast(msg, code); }
+  function clearToast() { const m = L().main; if (m && typeof m.clearToast === "function") m.clearToast(); }
+  /** @param {TimelineStep[]} steps */
+  function setStageSteps(steps) { if (st.stageCtrl) st.stageCtrl.setSteps(steps, { bracket: "square" }); }
 
-  /** @type {any} */
-  let matrixA = null;
-  /** @type {any} */
-  let controlRail = null;
-  /** @type {any} */
-  let stageCtrl = null;
-  /** @type {HTMLInputElement[]} */
-  let bInputs = [];
-  /** @type {HTMLElement | null} */
-  let bWrapEl = null;
-  /** @type {HTMLElement | null} */
-  let bBracketEl = null;
-  /** @type {HTMLElement | null} */
-  let auditPanelEl = null;
-  /** @type {HTMLElement | null} */
-  let auditControlsEl = null;
-  /** @type {HTMLElement | null} */
-  let auditBadgeHostEl = null;
-  /** @type {HTMLElement | null} */
-  let auditClassEl = null;
-  /** @type {HTMLElement | null} */
-  let dockCardEl = null;
-  /** @type {HTMLElement | null} */
-  let dockStaleEl = null;
-  /** @type {HTMLElement | null} */
-  let dockBodyEl = null;
-  /** @type {HTMLElement | null} */
-  let sendBarEl = null;
-  /** @type {Record<string, HTMLButtonElement>} */
-  const modePills = {};
-  /** @type {Record<string, HTMLButtonElement>} */
-  const formPills = {};
+  /** Build a WAI-ARIA tablist pill bar with Arrow/Home/End keyboard navigation. @param {readonly { id: string, label: string }[]} defs @param {string} ariaLabel @param {() => string} getActive @param {(id: string) => void} onSelect @param {Record<string, HTMLButtonElement>} storeMap @param {boolean} [compact] */
+  function buildPillBar(defs, ariaLabel, getActive, onSelect, storeMap, compact) {
+    const bar = /** @type {HTMLDivElement} */ (el("div", compact ? "lass-pill-bar lass-pill-bar-compact" : "lass-pill-bar"));
+    bar.setAttribute("role", "tablist"); bar.setAttribute("aria-label", ariaLabel);
+    const activeId = getActive();
+    for (let i = 0; i < defs.length; i++) {
+      const def = defs[i], active = def.id === activeId;
+      const btn = /** @type {HTMLButtonElement} */ (el("button", active ? "lass-pill is-active" : "lass-pill", def.label));
+      btn.type = "button"; btn.setAttribute("role", "tab");
+      btn.setAttribute("aria-selected", String(active)); btn.tabIndex = active ? 0 : -1;
+      btn.addEventListener("click", () => onSelect(def.id));
+      storeMap[def.id] = btn; bar.appendChild(btn);
+    }
+    bar.addEventListener("keydown", (e) => {
+      if (defs.length < 2) return;
+      const idx = defs.findIndex((d) => d.id === getActive());
+      const next = e.key === "ArrowRight" ? (idx + 1) % defs.length
+        : e.key === "ArrowLeft" ? (idx - 1 + defs.length) % defs.length
+          : e.key === "Home" ? 0 : e.key === "End" ? defs.length - 1 : -1;
+      if (next >= 0) { e.preventDefault(); onSelect(defs[next].id); storeMap[defs[next].id].focus(); }
+    });
+    return bar;
+  }
 
   function stopMotion() {
-    if (stageCtrl) stageCtrl.stop();
+    if (st.stageCtrl) st.stageCtrl.stop();
     const motion = L().matrixMotion;
     if (motion && typeof motion.cancel === "function") motion.cancel();
   }
-
   /** @param {boolean} dimmed */
-  function applyDockDim(dimmed) {
-    if (!dockCardEl) return;
-    dockCardEl.classList.toggle("is-stage-dimmed", Boolean(dimmed));
-  }
-
+  function applyDockDim(dimmed) { if (st.dockCardEl) st.dockCardEl.classList.toggle("is-stage-dimmed", Boolean(dimmed)); }
   function clearAllCellErrors() {
-    if (matrixA) matrixA.clearErrors();
-    for (let i = 0; i < bInputs.length; i++) bInputs[i].classList.remove("lass-cell-error");
+    if (st.matrixA) st.matrixA.clearErrors();
+    for (let i = 0; i < st.bInputs.length; i++) st.bInputs[i].classList.remove("lass-cell-error");
   }
-
   /** @param {boolean} stale */
   function setStale(stale) {
-    if (stageCtrl) stageCtrl.setStale(stale);
-    if (dockCardEl) dockCardEl.classList.toggle("is-stale", stale);
-    if (dockStaleEl) dockStaleEl.hidden = !stale;
+    if (st.stageCtrl) st.stageCtrl.setStale(stale);
+    if (st.dockCardEl) st.dockCardEl.classList.toggle("is-stale", stale);
+    if (st.dockStaleEl) st.dockStaleEl.hidden = !stale;
   }
-
   function pulseAnswerDock() {
-    if (!dockCardEl) return;
-    dockCardEl.classList.remove("lass-solve-pulse");
-    void dockCardEl.offsetWidth;
-    dockCardEl.classList.add("lass-solve-pulse");
+    if (!st.dockCardEl) return;
+    st.dockCardEl.classList.remove("lass-solve-pulse");
+    void st.dockCardEl.offsetWidth;
+    st.dockCardEl.classList.add("lass-solve-pulse");
+  }
+  function hideSingularityBadge() {
+    if (!st.singularityBadgeSlotEl) return;
+    st.singularityBadgeSlotEl.replaceChildren();
+    st.singularityBadgeSlotEl.hidden = true;
   }
 
-  /**
-   * Build or resize the column vector b editor to match matrix A's row count (top-left preserving).
-   * @param {number} count
-   * @param {string[]} [seedValues]
-   */
+  /** Recompute Nonsingular/Singular badge strictly on committed valid states (Solve, Preset, Clear, Send Result To, valid blur). @param {any[][] | null} parsedMatrix */
+  function updateSingularityBadge(parsedMatrix) {
+    if (!st.singularityBadgeSlotEl || !isFeatureEnabled("gaussJordan.singularityBadge")) return;
+    if (!parsedMatrix || parsedMatrix.length === 0 || !Array.isArray(parsedMatrix[0]) || parsedMatrix.length !== parsedMatrix[0].length) {
+      hideSingularityBadge(); return;
+    }
+    const { inversion, gaussJordan } = L();
+    if (!gaussJordan) return;
+    const isSingular = Boolean(
+      (inversion && typeof inversion.inspectZeroRowOrCol === "function" && inversion.inspectZeroRowOrCol(parsedMatrix).hasZeroRowOrCol) ||
+      gaussJordan.rrefDetailed(parsedMatrix).rank < parsedMatrix.length
+    );
+    st.singularityBadgeSlotEl.replaceChildren(badge(isSingular ? "coral" : "matcha", isSingular ? "Singular" : "Nonsingular"));
+    st.singularityBadgeSlotEl.hidden = false;
+  }
+
+  /** Silently parse Matrix A on committed blur/clear to update singularity badge without firing toasts. */
+  function commitSingularityBadgeIfValid() {
+    if (!st.matrixA || !isFeatureEnabled("gaussJordan.singularityBadge")) return;
+    const dims = st.matrixA.getDimensions();
+    if (dims.rows !== dims.cols) { hideSingularityBadge(); return; }
+    const parser = L().parser;
+    if (!parser) return;
+    try {
+      const parsed = st.matrixA.getRawValues().map((/** @type {string[]} */ row) => row.map((cell) => parser.parse(cell)));
+      updateSingularityBadge(parsed);
+    } catch (_err) {
+      // Invalid blur leaves the badge unchanged without toasting.
+    }
+  }
+
+  /** @param {number} count @param {string[]} [seedValues] */
   function syncVectorB(count, seedValues) {
-    if (!bBracketEl) return;
-    const prevVals = bInputs.map((inp) => inp.value.trim() || "0");
-    bBracketEl.replaceChildren();
-    bInputs = [];
+    if (!st.bBracketEl) return;
+    const prevVals = st.bInputs.map((/** @type {HTMLInputElement} */ inp) => inp.value.trim() || "0");
+    st.bBracketEl.replaceChildren();
+    st.bInputs = [];
     for (let r = 0; r < count; r++) {
       const inp = /** @type {HTMLInputElement} */ (el("input", "lass-cell-input"));
-      inp.type = "text";
-      inp.inputMode = "text";
-      inp.autocomplete = "off";
-      inp.spellcheck = false;
+      inp.type = "text"; inp.inputMode = "text"; inp.autocomplete = "off"; inp.spellcheck = false;
       inp.dataset.row = String(r);
       inp.setAttribute("aria-label", `Constant vector b entry ${r + 1}`);
       inp.value = seedValues && seedValues[r] !== undefined
         ? String(seedValues[r])
         : (r < prevVals.length ? prevVals[r] : "0");
-      bBracketEl.appendChild(inp);
-      bInputs.push(inp);
+      st.bBracketEl.appendChild(inp);
+      st.bInputs.push(inp);
     }
   }
 
   /** @returns {{ ok: boolean, values: any[] | null, error: any, input: HTMLInputElement | null, row: number }} */
   function validateVectorB() {
     const parser = L().parser;
-    /** @type {any[]} */
-    const out = [];
-    let firstError = null;
-    /** @type {HTMLInputElement | null} */
-    let firstInput = null;
-    let firstRow = 1;
-    for (let r = 0; r < bInputs.length; r++) {
-      const inp = bInputs[r];
-      const raw = inp.value.trim();
+    /** @type {any[]} */ const out = [];
+    let firstError = null, firstInput = null, firstRow = 1;
+    for (let r = 0; r < st.bInputs.length; r++) {
+      const inp = st.bInputs[r], raw = inp.value.trim();
       inp.value = raw;
-      try {
-        out.push(parser.parse(raw));
-        inp.classList.remove("lass-cell-error");
-      } catch (err) {
+      try { out.push(parser.parse(raw)); inp.classList.remove("lass-cell-error"); }
+      catch (err) {
         inp.classList.add("lass-cell-error");
-        if (!firstError) {
-          firstError = err;
-          firstInput = inp;
-          firstRow = r + 1;
-        }
+        if (!firstError) { firstError = err; firstInput = inp; firstRow = r + 1; }
       }
     }
     return firstError
@@ -158,110 +205,61 @@
       : { ok: true, values: out, error: null, input: null, row: 0 };
   }
 
-  /**
-   * Render live independent R1-R4 axiom verification badges for a parsed matrix M.
-   * Soft matcha (#569E74) for passing rules, muted coral-berry (#D96B70) for failing rules.
-   * @param {any[][] | null} parsedMatrix
-   */
+  /** @param {any[][] | null} parsedMatrix */
   function renderLiveAuditBadges(parsedMatrix) {
-    if (!auditBadgeHostEl || !auditClassEl) return;
-    const gj = L().gaussJordan;
-    auditBadgeHostEl.replaceChildren();
-    auditClassEl.replaceChildren();
-
+    if (!st.auditBadgeHostEl || !st.auditClassEl) return;
+    const { gaussJordan: gj, stepRenderer: renderer } = L();
+    st.auditBadgeHostEl.replaceChildren();
+    st.auditClassEl.replaceChildren();
     if (!parsedMatrix || !gj || typeof gj.auditREF_RREF !== "function") {
-      auditClassEl.appendChild(el("span", "lass-badge lass-badge-neutral", "Awaiting valid entries"));
+      st.auditClassEl.appendChild(badge("neutral", "Awaiting valid entries"));
       return;
     }
-
     const audit = gj.auditREF_RREF(parsedMatrix);
-    const classLabel = audit.isRREF
-      ? "Reduced Row Echelon Form"
-      : (audit.isREF ? "Row Echelon Form" : "Not in Echelon Form");
-    const classCls = audit.isRREF
-      ? "lass-badge lass-badge-matcha"
-      : (audit.isREF ? "lass-badge lass-badge-neutral" : "lass-badge lass-badge-coral");
-    auditClassEl.appendChild(el("span", classCls, classLabel));
-
-    const renderer = L().stepRenderer;
-    for (let i = 0; i < RULE_META.length; i++) {
-      const rm = RULE_META[i];
-      const passed = Boolean(audit.rules[rm.key]);
-      const card = el("div", passed ? "lass-audit-item is-pass" : "lass-audit-item is-fail");
-
-      const top = el("div", "lass-audit-item-top");
-      const code = el("span", "lass-audit-rule-code");
-      if (renderer) code.appendChild(renderer.renderMathText(rm.key));
-      else code.textContent = rm.key;
-
-      const status = el(
-        "span",
-        passed ? "lass-badge lass-badge-matcha" : "lass-badge lass-badge-coral",
-        passed ? "Pass" : "Fail"
-      );
-      top.append(code, status);
-
-      const desc = el("div", "lass-audit-rule-desc", rm.label);
-      card.append(top, desc);
-
-      if (!passed && audit.reasons && audit.reasons[rm.key]) {
-        const reason = el("div", "lass-audit-rule-reason");
-        if (renderer) reason.appendChild(renderer.renderMathText(audit.reasons[rm.key]));
-        else reason.textContent = audit.reasons[rm.key];
-        card.appendChild(reason);
-      }
-      auditBadgeHostEl.appendChild(card);
+    const label = audit.isRREF ? "Reduced Row Echelon Form" : (audit.isREF ? "Row Echelon Form" : "Not in Echelon Form");
+    st.auditClassEl.appendChild(badge(audit.isRREF ? "matcha" : (audit.isREF ? "neutral" : "coral"), label));
+    if (renderer && typeof renderer.renderAuditCards === "function") {
+      st.auditBadgeHostEl.appendChild(renderer.renderAuditCards(audit));
     }
   }
 
-  /** Try parsing matrix A silently to refresh live R1-R4 audit badges while typing. */
   function refreshLiveAuditIfValid() {
-    if (mode !== "audit" || !matrixA) return;
+    if (st.mode !== "audit" || !st.matrixA) return;
     const parser = L().parser;
-    const raw = matrixA.getRawValues();
     try {
-      const parsed = raw.map((/** @type {string[]} */ row) => row.map((cell) => parser.parse(cell)));
-      renderLiveAuditBadges(parsed);
+      renderLiveAuditBadges(st.matrixA.getRawValues().map((/** @type {string[]} */ row) => row.map((c) => parser.parse(c))));
     } catch (_err) {
       renderLiveAuditBadges(null);
     }
   }
 
   /**
-   * Render "Send Result To" targets strictly from active registered ENABLED_TABS via main.hasTab.
+   * Render "Send Result To" targets strictly from active main.hasTab / main.hasFeature registrations.
+   * Square-only targets (Invert, Determinant) are disabled on non-square matrices.
    * @param {any[][] | null} exportMatrix
    */
   function renderSendTargets(exportMatrix) {
-    if (!sendBarEl) return;
-    sendBarEl.replaceChildren();
+    if (!st.sendBarEl) return;
+    st.sendBarEl.replaceChildren();
     const main = L().main;
-    if (!main || !exportMatrix || exportMatrix.length === 0) {
-      sendBarEl.hidden = true;
+    if (!main || !exportMatrix || exportMatrix.length === 0 || !Array.isArray(exportMatrix[0])) {
+      st.sendBarEl.hidden = true;
       return;
     }
-
+    const isSq = exportMatrix.length === exportMatrix[0].length;
     /** @type {Array<{ id: string, label: string, enabled: boolean }>} */
     const targets = [];
-    if (main.hasTab("matrices")) {
-      targets.push({ id: "matrices", label: "Matrices", enabled: true });
+    if (main.hasTab("matrices")) targets.push({ id: "matrices", label: "Matrices", enabled: true });
+    if (main.hasTab("gaussJordan")) targets.push({ id: "gaussJordan", label: "Gauss-Jordan", enabled: true });
+    if (main.hasTab("gaussJordan") && main.hasFeature("gaussJordan.inverse")) {
+      targets.push({ id: "invert", label: "Invert", enabled: isSq });
     }
-    if (main.hasFeature("gaussJordan.inverse") && main.hasTab("gaussJordan")) {
-      const isSq = exportMatrix.length === exportMatrix[0].length;
-      targets.push({ id: "gaussJordan", label: "Invert", enabled: isSq });
-    }
-    if (main.hasTab("determinants")) {
-      const isSq = exportMatrix.length === exportMatrix[0].length;
-      targets.push({ id: "determinants", label: "Determinant", enabled: isSq });
-    }
+    if (main.hasTab("determinants")) targets.push({ id: "determinants", label: "Determinant", enabled: isSq });
+    if (targets.length === 0) { st.sendBarEl.hidden = true; return; }
 
-    if (targets.length === 0) {
-      sendBarEl.hidden = true;
-      return;
-    }
-
-    lastExportMatrix = exportMatrix;
-    sendBarEl.hidden = false;
-    sendBarEl.appendChild(el("span", "lass-send-label", "Send Result To"));
+    st.lastExportMatrix = exportMatrix;
+    st.sendBarEl.hidden = false;
+    st.sendBarEl.appendChild(el("span", "lass-send-label", "Send Result To"));
     const group = el("div", "lass-send-targets");
     for (let i = 0; i < targets.length; i++) {
       const t = targets[i];
@@ -269,466 +267,511 @@
       btn.type = "button";
       btn.disabled = !t.enabled;
       btn.addEventListener("click", () => {
-        if (lastExportMatrix.length > 0) main.sendMatrixTo(t.id, lastExportMatrix);
+        if (st.lastExportMatrix.length === 0) return;
+        const frac = L().fraction;
+        const payload = frac && typeof frac.cloneMatrix === "function" ? frac.cloneMatrix(st.lastExportMatrix) : st.lastExportMatrix;
+        main.sendMatrixTo(t.id, payload);
       });
       group.appendChild(btn);
     }
-    sendBarEl.appendChild(group);
+    st.sendBarEl.appendChild(group);
   }
 
-  /** @param {string} label @param {string | Node} valueNode */
+  /** @param {string | Node} label @param {string | Node} valueNode */
   function makeResultRow(label, valueNode) {
-    const row = el("div", "lass-result-item");
-    row.appendChild(el("span", "lass-result-label", label));
-    const val = el("div", "lass-result-value");
-    if (typeof valueNode === "string") val.textContent = valueNode;
-    else val.appendChild(valueNode);
-    row.appendChild(val);
+    const row = el("div", "lass-result-item"), lbl = el("span", "lass-result-label"), val = el("div", "lass-result-value");
+    if (typeof label === "string") lbl.textContent = label; else lbl.appendChild(label);
+    if (typeof valueNode === "string") val.textContent = valueNode; else val.appendChild(valueNode);
+    row.append(lbl, val);
     return row;
   }
 
-  /**
-   * Extract a 1..6-column matrix safe for cross-tab piping to Matrices.
-   * @param {readonly (readonly any[])[]} M
-   * @param {number} maxCols
-   * @returns {any[][]}
-   */
-  function extractPipeMatrix(M, maxCols) {
-    if (!M || M.length === 0) return [];
-    const cols = Math.min(M[0].length, maxCols);
-    return M.map((row) => row.slice(0, cols));
+  /** @param {string | Node} label @param {any[][]} mat */
+  function makeMatrixBlock(label, mat) {
+    const renderer = L().stepRenderer, block = el("div", "lass-matrix-result-block"), head = el("div", "lass-result-label");
+    if (typeof label === "string") head.textContent = label; else head.appendChild(label);
+    const scroll = el("div", "lass-matrix-scroll");
+    if (renderer) scroll.appendChild(renderer.renderMatrix(mat, { bracket: "square" }).root);
+    block.append(head, scroll);
+    return block;
+  }
+
+  /** @param {string} title @param {string} copy @param {string} badgeText @param {any[][] | null} [pipeMat] @param {...Node} extraRows */
+  function renderDockNotice(title, copy, badgeText, pipeMat, ...extraRows) {
+    if (!st.dockBodyEl) return;
+    const renderer = L().stepRenderer, box = el("div", "lass-contradiction-box"), msg = el("div", "lass-contradiction-copy");
+    if (renderer) msg.appendChild(renderer.renderMathText(copy)); else msg.textContent = copy;
+    box.append(el("div", "lass-contradiction-title", title), msg);
+    st.dockBodyEl.replaceChildren(makeBadgeRow(badge("coral", badgeText)), box, ...extraRows);
+    renderSendTargets(pipeMat || null);
   }
 
   function renderSystemResult(solution) {
-    if (!dockBodyEl) return;
+    if (!st.dockBodyEl) return;
     const renderer = L().stepRenderer;
-    dockBodyEl.replaceChildren();
-
-    const statusRow = el("div", "lass-badge-row");
-    if (solution.status === "unique") {
-      statusRow.appendChild(el("span", "lass-badge lass-badge-matcha", "Unique Solution"));
-    } else if (solution.status === "infinite") {
-      statusRow.appendChild(el("span", "lass-badge lass-badge-matcha", "Infinitely Many Solutions"));
-    } else {
-      statusRow.appendChild(el("span", "lass-badge lass-badge-coral", "Inconsistent System"));
-    }
-    dockBodyEl.appendChild(statusRow);
+    const statusBadge = solution.status === "unique" ? badge("matcha", "Unique Solution")
+      : (solution.status === "infinite" ? badge("matcha", "Infinitely Many Solutions") : badge("coral", "Inconsistent System"));
 
     if (solution.consistent && solution.particular) {
       const paramBlock = el("div", "lass-matrix-result-block");
       paramBlock.appendChild(el("div", "lass-result-label", "Parametric Solution"));
-      if (renderer) {
-        paramBlock.appendChild(renderer.renderParametricSolution(solution));
-      }
-      dockBodyEl.appendChild(paramBlock);
-
-      const pivotText = solution.pivotCols.length > 0
-        ? solution.pivotCols.map((/** @type {number} */ c) => `Column ${c + 1}`).join(", ")
-        : "None";
-      dockBodyEl.appendChild(makeResultRow("Rank", String(solution.rank)));
-      dockBodyEl.appendChild(makeResultRow("Free Variables", String(solution.nullity)));
-      dockBodyEl.appendChild(makeResultRow("Pivot Columns", pivotText));
-
-      const pipeMatrix = solution.matrix[0].length <= 6
-        ? extractPipeMatrix(solution.matrix, 6)
-        : extractPipeMatrix(solution.matrix, solution.numVars);
-      renderSendTargets(pipeMatrix);
+      if (renderer) paramBlock.appendChild(renderer.renderParametricSolution(solution));
+      st.dockBodyEl.replaceChildren(
+        makeBadgeRow(statusBadge), paramBlock,
+        makeResultRow("Rank", String(solution.rank)),
+        makeResultRow("Free Variables", String(solution.nullity)),
+        makeResultRow("Pivot Columns", formatPivotCols(solution.pivotCols))
+      );
+      renderSendTargets(extractPipeMatrix(solution.matrix, solution.matrix[0].length <= 6 ? 6 : solution.numVars));
     } else {
       const rowsList = solution.culpritRows.map((/** @type {number} */ r) => `Row ${r + 1}`).join(", ");
-      const alertBox = el("div", "lass-contradiction-box");
-      alertBox.appendChild(el("div", "lass-contradiction-title", "No Solution"));
-      const msg = el(
-        "div",
-        "lass-contradiction-copy",
-        `Contradiction detected at ${rowsList}: all variable coefficients reduced to zero with a nonzero constant entry.`
+      renderDockNotice(
+        "No Solution",
+        `Contradiction detected at ${rowsList}: all variable coefficients reduced to zero with a nonzero constant entry.`,
+        "Inconsistent System",
+        extractPipeMatrix(solution.matrix, Math.min(solution.numVars, 6)),
+        makeResultRow("Contradiction Location", rowsList)
       );
-      alertBox.appendChild(msg);
-      dockBodyEl.appendChild(alertBox);
-      dockBodyEl.appendChild(makeResultRow("Contradiction Location", rowsList));
-      renderSendTargets(extractPipeMatrix(solution.matrix, Math.min(solution.numVars, 6)));
     }
   }
 
   function renderAuditResult(detail, targetForm) {
-    if (!dockBodyEl) return;
-    const renderer = L().stepRenderer;
-    const gj = L().gaussJordan;
-    dockBodyEl.replaceChildren();
-
-    const postAudit = gj.auditREF_RREF(detail.matrix);
-    const badgeRow = el("div", "lass-badge-row");
+    if (!st.dockBodyEl) return;
+    const postAudit = L().gaussJordan.auditREF_RREF(detail.matrix);
     const targetName = targetForm === "rref" ? "Reduced Row Echelon Form" : "Row Echelon Form";
     const verified = targetForm === "rref" ? postAudit.isRREF : postAudit.isREF;
-    badgeRow.appendChild(
-      el("span", verified ? "lass-badge lass-badge-matcha" : "lass-badge lass-badge-coral", `${targetName} Verified`)
+    st.dockBodyEl.replaceChildren(
+      makeBadgeRow(badge(verified ? "matcha" : "coral", `${targetName} Verified`)),
+      makeMatrixBlock(targetName, detail.matrix),
+      makeResultRow("Rank", String(detail.rank)),
+      makeResultRow("Pivot Columns", formatPivotCols(detail.pivotCols))
     );
-    dockBodyEl.appendChild(badgeRow);
-
-    const matBlock = el("div", "lass-matrix-result-block");
-    matBlock.appendChild(el("div", "lass-result-label", targetName));
-    const scroll = el("div", "lass-matrix-scroll");
-    if (renderer) {
-      scroll.appendChild(renderer.renderMatrix(detail.matrix, { bracket: "square" }).root);
-    }
-    matBlock.appendChild(scroll);
-    dockBodyEl.appendChild(matBlock);
-
-    const pivotText = detail.pivotCols.length > 0
-      ? detail.pivotCols.map((/** @type {number} */ c) => `Column ${c + 1}`).join(", ")
-      : "None";
-    dockBodyEl.appendChild(makeResultRow("Rank", String(detail.rank)));
-    dockBodyEl.appendChild(makeResultRow("Pivot Columns", pivotText));
     renderSendTargets(extractPipeMatrix(detail.matrix, 6));
+  }
+
+  function renderHomogeneousResult(hom) {
+    if (!st.dockBodyEl) return;
+    const renderer = L().stepRenderer, solBlock = el("div", "lass-matrix-result-block");
+    solBlock.appendChild(el("div", "lass-result-label", hom.isTrivial ? "Trivial Solution" : "Null Space Solution"));
+    if (renderer) solBlock.appendChild(renderer.renderParametricSolution(hom, { omitParticular: hom.omitParticularInDisplay }));
+    st.dockBodyEl.replaceChildren(
+      makeBadgeRow(
+        badge("matcha", "Always Consistent"),
+        badge(hom.isTrivial ? "neutral" : "matcha", hom.isTrivial ? "Trivial Solution Only" : "Nontrivial Solution Space")
+      ),
+      solBlock,
+      makeResultRow("Rank", String(hom.rank)),
+      makeResultRow("Nullity", String(hom.nullity)),
+      makeResultRow("Pivot Columns", formatPivotCols(hom.pivotCols))
+    );
+    renderSendTargets(extractPipeMatrix(hom.rrefA, 6));
+  }
+
+  function renderInverseResult(res) {
+    if (!st.dockBodyEl) return;
+    const renderer = L().stepRenderer;
+    if (!res.invertible) {
+      const rowsList = res.culpritRows.map((/** @type {number} */ r) => `Row ${r + 1}`).join(", ");
+      const copy = res.method === "shortcut2x2"
+        ? "Determinant ad - bc equals 0 -> matrix is singular and has no inverse."
+        : `Left block reduced to zero at ${rowsList} with rank ${res.rank} of ${res.n} -> inverse A^-1 does not exist.`;
+      renderDockNotice(
+        "Singular Matrix", copy, "Singular", extractPipeMatrix(res.matrix, 6),
+        makeResultRow("Rank", `${res.rank} of ${res.n}`), makeResultRow("Contradiction Location", rowsList)
+      );
+      return;
+    }
+
+    st.dockBodyEl.replaceChildren(makeBadgeRow(
+      badge("matcha", "Nonsingular"),
+      badge("neutral", res.method === "shortcut2x2" ? "2 \u00d7 2 Shortcut" : "Gauss-Jordan [A | I]")
+    ));
+    if (res.method === "shortcut2x2" && res.determinant && res.adjugate && renderer) {
+      const detLbl = el("span");
+      detLbl.appendChild(renderer.renderMathText("Determinant ad - bc"));
+      st.dockBodyEl.append(makeResultRow(detLbl, renderer.formatScalar(res.determinant)), renderer.renderInverse2x2Formula(res));
+    }
+
+    const invHeading = el("span");
+    if (renderer) invHeading.appendChild(renderer.renderMathText("Inverse Matrix A^-1")); else invHeading.textContent = "Inverse Matrix";
+    st.dockBodyEl.appendChild(makeMatrixBlock(invHeading, res.inverse));
+
+    if (res.x && renderer) {
+      const xBlock = el("div", "lass-matrix-result-block"), xHead = el("div", "lass-result-label"), expr = el("div", "lass-parametric-expr");
+      xHead.appendChild(renderer.renderMathText("System Solution x = A^-1 b"));
+      expr.append(el("span", "lass-parametric-lhs", "x ="), renderer.renderColumnVector(res.x));
+      xBlock.append(xHead, expr);
+      st.dockBodyEl.appendChild(xBlock);
+    }
+    st.dockBodyEl.append(makeResultRow("Order", `${res.n} \u00d7 ${res.n}`), makeResultRow("Rank", String(res.rank)));
+    renderSendTargets(extractPipeMatrix(res.inverse, 6));
+  }
+
+  function renderFactorResult(fac) {
+    if (!st.dockBodyEl) return;
+    const renderer = L().stepRenderer;
+    if (!fac.invertible) {
+      const rowsList = fac.culpritRows.map((/** @type {number} */ r) => `Row ${r + 1}`).join(", ");
+      renderDockNotice(
+        "Cannot Factor Singular Matrix",
+        fac.message || "Matrix is singular -> cannot be expressed as a product of elementary matrices.",
+        "Singular", extractPipeMatrix(fac.matrix, 6),
+        makeResultRow("Rank", `${fac.rank} of ${fac.n}`), makeResultRow("Contradiction Location", rowsList)
+      );
+      return;
+    }
+    if (fac.isIdentity) {
+      const notice = el("div", "lass-info-notice");
+      if (renderer) notice.appendChild(renderer.renderMathText(fac.message)); else notice.textContent = fac.message;
+      st.dockBodyEl.replaceChildren(
+        makeBadgeRow(badge("matcha", "Identity Matrix"), badge("neutral", "0 Operations")),
+        notice, makeResultRow("Order", `${fac.n} \u00d7 ${fac.n}`), makeResultRow("Elementary Factors", "0")
+      );
+      renderSendTargets(extractPipeMatrix(fac.matrix, 6));
+      return;
+    }
+    const opWord = fac.operationCount === 1 ? "Elementary Matrix" : "Elementary Matrices";
+    st.dockBodyEl.replaceChildren(makeBadgeRow(badge("matcha", "Factorized"), badge("neutral", `${fac.operationCount} ${opWord}`)));
+    if (renderer && typeof renderer.renderElementaryFactorization === "function") {
+      st.dockBodyEl.appendChild(renderer.renderElementaryFactorization(fac));
+    }
+    st.dockBodyEl.appendChild(makeResultRow("Order", `${fac.n} \u00d7 ${fac.n}`));
+    renderSendTargets(extractPipeMatrix(fac.inverse, 6));
+  }
+
+  /** @param {any[][]} parsedA @param {string} note */
+  function showStaticInputStep(parsedA, note) {
+    const gj = L().gaussJordan;
+    if (!st.stageCtrl || !gj || typeof gj.createStep !== "function") return;
+    st.stageCtrl.setSteps([gj.createStep({
+      opLabel: "Initial Matrix", plainOp: "Initial matrix", opType: "INIT", opMeta: { kind: "INIT", i: 0 },
+      matrix: parsedA, splitCol: null, note
+    })], { bracket: "square" });
+  }
+
+  /** Run squareness, optional 2x2 shortcut check, and obvious all-zero row/column early-toast pre-check. @param {any[][]} parsedA @param {{ modeName: string, require2x2?: boolean, zeroTail: string }} cfg @returns {boolean} */
+  function runInversionPrechecks(parsedA, cfg) {
+    const { gaussJordan, inversion } = L();
+    const rows = parsedA.length, cols = parsedA[0].length;
+    if (rows !== cols) {
+      const msg = `${cfg.modeName} requires a square matrix; received ${rows} \u00d7 ${cols}.`;
+      showToast(msg, "NOT_SQUARE");
+      showStaticInputStep(parsedA, msg);
+      renderDockNotice("Square Matrix Required", msg, "Non-Square Matrix", extractPipeMatrix(parsedA, 6));
+      return false;
+    }
+    if (cfg.require2x2 && rows !== 2) {
+      const msg = `The 2 \u00d7 2 closed-form shortcut requires a 2 \u00d7 2 matrix; received ${rows} \u00d7 ${cols}.`;
+      showToast(msg, "UNSUPPORTED_METHOD_SIZE");
+      showStaticInputStep(parsedA, msg);
+      renderDockNotice("Unsupported Matrix Size", msg, "Requires 2 \u00d7 2", extractPipeMatrix(parsedA, 6));
+      return false;
+    }
+    const zeroCheck = inversion.inspectZeroRowOrCol(parsedA);
+    if (zeroCheck.hasZeroRowOrCol) {
+      /** @type {string[]} */ const parts = [];
+      if (zeroCheck.zeroRows.length > 0) parts.push(`all-zero ${formatIndexList("Row", "Rows", zeroCheck.zeroRows)}`);
+      if (zeroCheck.zeroCols.length > 0) parts.push(`all-zero ${formatIndexList("Column", "Columns", zeroCheck.zeroCols)}`);
+      const msg = `Matrix A has ${parts.join(" and ")} and is singular; ${cfg.zeroTail}`;
+      showToast(msg, "SINGULAR_MATRIX");
+      if (gaussJordan && typeof gaussJordan.createStep === "function") {
+        setStageSteps([gaussJordan.createStep({
+          opLabel: "Singular", plainOp: parts.join(" and ").replace(/^a/, "A"), opType: "CONTRADICTION",
+          opMeta: { kind: "CONTRADICTION", i: zeroCheck.zeroRows[0] || 0 }, matrix: parsedA, splitCol: null,
+          culpritRows: Array.from(zeroCheck.zeroRows), culpritCols: Array.from(zeroCheck.zeroCols), note: msg
+        })]);
+      }
+      renderDockNotice("Singular Matrix", msg, "Singular", extractPipeMatrix(parsedA, 6));
+      return false;
+    }
+    return true;
+  }
+
+  function syncInverseSubControls() {
+    syncPillGroup(st.invMethodPills, st.inverseMethod);
+    if (st.inverseBCheckEl) st.inverseBCheckEl.checked = st.useInverseB;
+    if (st.bWrapEl) st.bWrapEl.hidden = !needsVectorB();
   }
 
   function handleEdit() {
     stopMotion();
-    if (matrixA) {
-      const dims = matrixA.getDimensions();
-      if (dims.rows !== bInputs.length) syncVectorB(dims.rows);
+    if (st.matrixA) {
+      const dims = st.matrixA.getDimensions();
+      if (dims.rows !== st.bInputs.length) syncVectorB(dims.rows);
+      if (dims.rows !== dims.cols) hideSingularityBadge();
     }
-    setStale(true);
-    refreshLiveAuditIfValid();
+    setStale(true); refreshLiveAuditIfValid();
   }
 
   function solve() {
-    const { parser, gaussJordan, main } = L();
-    if (!matrixA || !parser || !gaussJordan) return;
+    const { parser, gaussJordan, inversion } = L();
+    if (!st.matrixA || !parser || !gaussJordan) return;
     stopMotion();
 
-    const parsedA = matrixA.validateAndParse(parser);
-    const parsedB = mode === "system" ? validateVectorB() : { ok: true, values: null, error: null, input: null, row: 0 };
-
+    const parsedA = st.matrixA.validateAndParse(parser);
+    const parsedB = needsVectorB() ? validateVectorB() : { ok: true, values: null, error: null, input: null, row: 0 };
     if (!parsedA.ok || !parsedB.ok) {
       const firstErr = !parsedA.ok ? parsedA.error : parsedB.error;
       const firstInp = !parsedA.ok ? parsedA.input : parsedB.input;
-      const loc = !parsedA.ok
-        ? `Matrix A entry (${parsedA.row}, ${parsedA.col})`
-        : `Vector b entry ${parsedB.row}`;
-      if (firstInp) {
-        firstInp.focus();
-        firstInp.select();
-      }
-      if (main && typeof main.showToast === "function") {
-        main.showToast(`${loc}: ${firstErr && firstErr.message ? firstErr.message : "Enter an exact integer, fraction, or decimal."}`, firstErr && firstErr.code);
-      }
+      const loc = !parsedA.ok ? `Matrix A entry (${parsedA.row}, ${parsedA.col})` : `Vector b entry ${parsedB.row}`;
+      if (firstInp) { firstInp.focus(); firstInp.select(); }
+      showToast(`${loc}: ${firstErr && firstErr.message ? firstErr.message : "Enter an exact integer, fraction, or decimal."}`, firstErr && firstErr.code);
       return;
     }
 
-    if (main && typeof main.clearToast === "function") main.clearToast();
-    setStale(false);
+    clearToast(); setStale(false); updateSingularityBadge(parsedA.matrix);
 
     try {
-      if (mode === "system") {
+      if (st.mode === "system") {
         const solution = gaussJordan.solveLinearSystem(parsedA.matrix, parsedB.values);
-        if (stageCtrl) stageCtrl.setSteps(solution.steps, { bracket: "square" });
-        renderSystemResult(solution);
-      } else {
+        setStageSteps(solution.steps); renderSystemResult(solution);
+      } else if (st.mode === "audit") {
         renderLiveAuditBadges(parsedA.matrix);
-        const detail = auditTarget === "rref"
-          ? gaussJordan.rrefDetailed(parsedA.matrix)
-          : gaussJordan.refDetailed(parsedA.matrix);
-        if (stageCtrl) stageCtrl.setSteps(detail.steps, { bracket: "square" });
-        renderAuditResult(detail, auditTarget);
+        const detail = st.auditTarget === "rref" ? gaussJordan.rrefDetailed(parsedA.matrix) : gaussJordan.refDetailed(parsedA.matrix);
+        setStageSteps(detail.steps); renderAuditResult(detail, st.auditTarget);
+      } else if (st.mode === "homogeneous" && inversion) {
+        const hom = inversion.solveHomogeneous(parsedA.matrix);
+        setStageSteps(hom.steps); renderHomogeneousResult(hom);
+      } else if (st.mode === "inverse" && inversion) {
+        if (!runInversionPrechecks(parsedA.matrix, {
+          modeName: "Matrix inversion", require2x2: st.inverseMethod === "shortcut2x2", zeroTail: "its inverse does not exist."
+        })) return;
+        const res = st.useInverseB && parsedB.values
+          ? inversion.solveByInverse(parsedA.matrix, parsedB.values, { method: st.inverseMethod })
+          : inversion.invertMatrix(parsedA.matrix, { method: st.inverseMethod });
+        setStageSteps(res.steps); renderInverseResult(res);
+      } else if (st.mode === "factor" && inversion) {
+        if (!runInversionPrechecks(parsedA.matrix, {
+          modeName: "Elementary factorization", zeroTail: "it cannot be factored into elementary matrices."
+        })) return;
+        const fac = inversion.factorElementary(parsedA.matrix);
+        setStageSteps(fac.steps); renderFactorResult(fac);
       }
       pulseAnswerDock();
     } catch (err) {
-      if (main && typeof main.showToast === "function") {
-        main.showToast(err && err.message ? err.message : "Unable to solve matrix input.", err && err.code);
-      }
+      const e = /** @type {any} */ (err);
+      showToast(e && e.message ? e.message : "Unable to solve matrix input.", e && e.code);
     }
   }
 
   /** @param {number} idx @param {{ animate?: boolean }} [cfg] */
   function loadPreset(idx, cfg) {
     const presets = L().presets;
-    if (!presets || !matrixA) return;
-    stopMotion();
-    clearAllCellErrors();
-    const main = L().main;
-    if (main && typeof main.clearToast === "function") main.clearToast();
+    if (!presets || !st.matrixA) return;
+    stopMotion(); clearAllCellErrors(); clearToast();
 
-    const count = presets.getPresetCount("gaussJordan") || 5;
+    const group = getPresetGroup(st.mode), count = presets.getPresetCount(group) || 5;
     const normalized = ((idx % count) + count) % count;
-    presetIndex[mode] = normalized;
-    const p = presets.getPreset("gaussJordan", normalized);
-    const animate = !cfg || cfg.animate !== false;
+    st.presetIndex[st.mode] = normalized;
+    const p = presets.getPreset(group, normalized), animate = !cfg || cfg.animate !== false;
 
-    if (mode === "system") {
-      matrixA.setMatrix(p.A, { animate });
-      syncVectorB(p.A.length, p.b);
-    } else {
-      matrixA.setMatrix(p.matrix || p.A, { animate });
-      syncVectorB((p.matrix || p.A).length, p.b);
+    if (st.mode === "inverse") {
+      st.inverseMethod = (p.method === "shortcut2x2" && isFeatureEnabled("gaussJordan.shortcut2x2")) ? "shortcut2x2" : "gaussJordan";
+      st.useInverseB = p.mode === "solveByInverse" && isFeatureEnabled("gaussJordan.solveByInverse");
+      syncInverseSubControls();
     }
-
-    if (controlRail) controlRail.setPresetMeta(normalized + 1, p.title);
+    const srcMatrix = st.mode === "audit" ? (p.matrix || p.A) : p.A;
+    st.matrixA.setMatrix(srcMatrix, { animate });
+    syncVectorB(srcMatrix.length, p.b);
+    if (st.controlRail) st.controlRail.setPresetMeta(normalized + 1, p.title);
     solve();
   }
 
   function handlePresetClick() {
-    const presets = L().presets;
-    const count = presets ? presets.getPresetCount("gaussJordan") : 5;
-    loadPreset((presetIndex[mode] + 1) % count, { animate: true });
+    const presets = L().presets, count = presets ? presets.getPresetCount(getPresetGroup(st.mode)) : 5;
+    loadPreset((st.presetIndex[st.mode] + 1) % count, { animate: true });
   }
 
   function handleClear() {
-    stopMotion();
-    clearAllCellErrors();
-    const main = L().main;
-    if (main && typeof main.clearToast === "function") main.clearToast();
-    if (matrixA) {
-      matrixA.clear({ animate: true });
-      const dims = matrixA.getDimensions();
+    stopMotion(); clearAllCellErrors(); clearToast();
+    if (st.matrixA) {
+      st.matrixA.clear({ animate: true });
+      const dims = st.matrixA.getDimensions();
       syncVectorB(dims.rows, Array.from({ length: dims.rows }, () => "0"));
+    }
+    if (st.controlRail) st.controlRail.captionEl.textContent = "Cleared";
+    commitSingularityBadgeIfValid();
+
+    if (st.mode === "inverse" || st.mode === "factor") {
+      const dims = st.matrixA ? st.matrixA.getDimensions() : { rows: 2, cols: 2 };
+      const zeroMat = Array.from({ length: dims.rows }, () => Array.from({ length: dims.cols }, () => L().fraction.Fraction.ZERO));
+      const clearedMsg = "Matrix cleared to zeros. Enter a nonsingular square matrix and click Solve.";
+      showStaticInputStep(zeroMat, clearedMsg);
+      if (st.dockBodyEl) st.dockBodyEl.replaceChildren(el("div", "lass-info-notice", clearedMsg));
+      renderSendTargets(zeroMat); setStale(false); return;
     }
     solve();
   }
 
-  /** @param {"system" | "audit"} nextMode @param {{ skipSolve?: boolean }} [cfg] */
+  /** @param {string} nextMode @param {{ skipSolve?: boolean }} [cfg] */
   function setMode(nextMode, cfg) {
-    const target = nextMode === "audit" ? "audit" : "system";
-    if (target === mode && (!cfg || !cfg.skipSolve)) return;
-    stopMotion();
-    mode = target;
-    const isSystem = mode === "system";
-
-    for (const k of Object.keys(modePills)) {
-      const active = k === mode;
-      modePills[k].classList.toggle("is-active", active);
-      modePills[k].setAttribute("aria-selected", String(active));
-    }
-
-    if (bWrapEl) bWrapEl.hidden = !isSystem;
-    if (auditControlsEl) auditControlsEl.hidden = isSystem;
-    if (auditPanelEl) auditPanelEl.hidden = isSystem;
-
-    if (!cfg || !cfg.skipSolve) {
-      loadPreset(presetIndex[mode], { animate: false });
-    }
+    if (!st.activeModes.some((/** @type {any} */ m) => m.id === nextMode)) return;
+    if (nextMode === st.mode && (!cfg || !cfg.skipSolve)) return;
+    stopMotion(); st.mode = nextMode; syncPillGroup(st.modePills, st.mode);
+    if (st.bWrapEl) st.bWrapEl.hidden = !needsVectorB();
+    if (st.auditControlsEl) st.auditControlsEl.hidden = st.mode !== "audit";
+    if (st.auditPanelEl) st.auditPanelEl.hidden = st.mode !== "audit";
+    if (st.inverseControlsEl) st.inverseControlsEl.hidden = st.mode !== "inverse";
+    if (st.inverseBWrapEl) st.inverseBWrapEl.hidden = st.mode !== "inverse" || !isFeatureEnabled("gaussJordan.solveByInverse");
+    if (!cfg || !cfg.skipSolve) loadPreset(st.presetIndex[st.mode], { animate: false });
   }
 
-  /** @param {"rref" | "ref"} nextForm */
+  /** @param {string} nextForm */
   function setAuditTarget(nextForm) {
     const target = nextForm === "ref" ? "ref" : "rref";
-    if (target === auditTarget) return;
-    stopMotion();
-    auditTarget = target;
-    for (const k of Object.keys(formPills)) {
-      const active = k === auditTarget;
-      formPills[k].classList.toggle("is-active", active);
-      formPills[k].setAttribute("aria-selected", String(active));
-    }
-    solve();
+    if (target === st.auditTarget) return;
+    stopMotion(); st.auditTarget = target; syncPillGroup(st.formPills, st.auditTarget); solve();
   }
 
-  /**
-   * Receive a matrix piped from another workspace (loads M into A and zero-fills b cleanly).
-   * @param {Array<Array<any>>} M
-   */
-  function receiveMatrix(M) {
-    if (!Array.isArray(M) || M.length === 0 || !Array.isArray(M[0])) return;
-    stopMotion();
-    clearAllCellErrors();
-    const main = L().main;
-    if (main && typeof main.clearToast === "function") main.clearToast();
+  /** @param {string} nextMethod */
+  function setInverseMethod(nextMethod) {
+    const target = nextMethod === "shortcut2x2" && isFeatureEnabled("gaussJordan.shortcut2x2") ? "shortcut2x2" : "gaussJordan";
+    if (target === st.inverseMethod) return;
+    stopMotion(); st.inverseMethod = target; syncInverseSubControls(); solve();
+  }
 
-    if (mode !== "system") {
-      setMode("system", { skipSolve: true });
+  /** Receive a matrix piped from another workspace (Gauss-Jordan -> Linear System; Invert -> Matrix Inverse [A | I]). @param {Array<Array<any>>} M @param {{ mode?: string, method?: "gaussJordan" | "shortcut2x2" }} [options] */
+  function receiveMatrix(M, options) {
+    if (!Array.isArray(M) || M.length === 0 || !Array.isArray(M[0])) return;
+    stopMotion(); clearAllCellErrors(); clearToast();
+
+    const targetMode = options && options.mode === "inverse" && isFeatureEnabled("gaussJordan.inverse") ? "inverse" : "system";
+    if (targetMode === "inverse") {
+      st.inverseMethod = options && options.method === "shortcut2x2" && isFeatureEnabled("gaussJordan.shortcut2x2") ? "shortcut2x2" : "gaussJordan";
+      st.useInverseB = false; syncInverseSubControls();
     }
-    if (matrixA) {
-      matrixA.setMatrix(M, { animate: false });
-      const dims = matrixA.getDimensions();
+    if (st.mode !== targetMode) setMode(targetMode, { skipSolve: true });
+    if (st.matrixA) {
+      st.matrixA.setMatrix(M, { animate: false });
+      const dims = st.matrixA.getDimensions();
       syncVectorB(dims.rows, Array.from({ length: dims.rows }, () => "0"));
     }
-    if (controlRail) controlRail.setPresetMeta(presetIndex.system + 1, "Received Matrix");
+    if (st.controlRail) st.controlRail.setPresetMeta((st.presetIndex[st.mode] || 0) + 1, "Received Matrix");
     solve();
-  }
-
-  function onTabDeactivate() {
-    stopMotion();
   }
 
   /** @param {HTMLElement} sectionEl */
   function init(sectionEl) {
-    if (initialized || !sectionEl) return;
-    initialized = true;
-    const { matrixInput, timelineStage } = L();
+    if (st.initialized || !sectionEl) return;
+    st.initialized = true;
+    const { matrixInput, timelineStage, stepRenderer } = L();
     if (!matrixInput || !timelineStage) return;
 
     sectionEl.replaceChildren();
+    st.activeModes = MODE_CATALOG.filter((m) => isFeatureEnabled(m.feature));
 
-    // Top mode switcher (strictly L2.1 modes ONLY; zero "Coming Soon" pills)
     const head = el("div", "lass-workspace-head");
-    const pillBar = el("div", "lass-pill-bar");
-    pillBar.setAttribute("role", "tablist");
-    pillBar.setAttribute("aria-label", "Gauss-Jordan Modes");
+    head.appendChild(buildPillBar(st.activeModes, "Gauss-Jordan Modes", () => st.mode, setMode, st.modePills, false));
 
-    const modeDefs = [
-      { id: "system", label: "Linear System" },
-      { id: "audit", label: "Echelon Audit" }
-    ];
-    for (let i = 0; i < modeDefs.length; i++) {
-      const def = modeDefs[i];
-      const btn = /** @type {HTMLButtonElement} */ (el("button", "lass-pill", def.label));
-      btn.type = "button";
-      btn.setAttribute("role", "tab");
-      btn.setAttribute("aria-selected", String(def.id === mode));
-      if (def.id === mode) btn.classList.add("is-active");
-      btn.addEventListener("click", () => setMode(/** @type {"system" | "audit"} */ (def.id)));
-      modePills[def.id] = btn;
-      pillBar.appendChild(btn);
+    st.auditControlsEl = buildPillBar(
+      [{ id: "rref", label: "Reduced Row Echelon Form" }, { id: "ref", label: "Row Echelon Form" }],
+      "Target Echelon Form", () => st.auditTarget, setAuditTarget, st.formPills, true
+    );
+    st.auditControlsEl.hidden = true;
+    head.appendChild(st.auditControlsEl);
+
+    if (isFeatureEnabled("gaussJordan.inverse")) {
+      const invDefs = [{ id: "gaussJordan", label: "[A | I]" }];
+      if (isFeatureEnabled("gaussJordan.shortcut2x2")) invDefs.push({ id: "shortcut2x2", label: "2 \u00d7 2 Shortcut" });
+      st.inverseControlsEl = buildPillBar(
+        invDefs, "Matrix Inversion Method", () => st.inverseMethod, setInverseMethod, st.invMethodPills, true
+      );
+      st.inverseControlsEl.hidden = true;
+      head.appendChild(st.inverseControlsEl);
     }
-    pillBar.addEventListener("keydown", (e) => {
-      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-        e.preventDefault();
-        const next = mode === "system" ? "audit" : "system";
-        setMode(next);
-        modePills[next].focus();
-      }
-    });
-    head.appendChild(pillBar);
 
-    // Target reduction form selector (visible only in Echelon Audit mode)
-    auditControlsEl = el("div", "lass-pill-bar lass-pill-bar-compact");
-    auditControlsEl.setAttribute("role", "tablist");
-    auditControlsEl.setAttribute("aria-label", "Target Echelon Form");
-    auditControlsEl.hidden = true;
-    const formDefs = [
-      { id: "rref", label: "Reduced Row Echelon Form" },
-      { id: "ref", label: "Row Echelon Form" }
-    ];
-    for (let i = 0; i < formDefs.length; i++) {
-      const f = formDefs[i];
-      const btn = /** @type {HTMLButtonElement} */ (el("button", "lass-pill", f.label));
-      btn.type = "button";
-      btn.setAttribute("role", "tab");
-      btn.setAttribute("aria-selected", String(f.id === auditTarget));
-      if (f.id === auditTarget) btn.classList.add("is-active");
-      btn.addEventListener("click", () => setAuditTarget(/** @type {"rref" | "ref"} */ (f.id)));
-      formPills[f.id] = btn;
-      auditControlsEl.appendChild(btn);
-    }
-    head.appendChild(auditControlsEl);
-
-    // Split two-column workbench (left: Inputs + Live Audit; right: Stage + Fixed Answer Dock)
-    const grid = el("div", "lass-gj-grid");
-
-    // Left column: Inputs card
-    const leftCol = el("div", "lass-gj-col");
-    const inputCard = el("section", "lass-card");
-    const inputHead = el("div", "lass-card-header");
+    const grid = el("div", "lass-gj-grid"), leftCol = el("div", "lass-gj-col");
+    const inputCard = el("section", "lass-card"), inputHead = el("div", "lass-card-header");
     inputHead.appendChild(el("h2", "lass-card-heading", "System & Matrix Inputs"));
+    const headerTools = el("div", "lass-gj-header-tools");
+
+    st.singularityBadgeSlotEl = el("div", "lass-badge-row");
+    st.singularityBadgeSlotEl.hidden = true;
+    headerTools.appendChild(st.singularityBadgeSlotEl);
+
+    if (isFeatureEnabled("gaussJordan.solveByInverse")) {
+      st.inverseBWrapEl = el("label", "lass-check-label");
+      st.inverseBWrapEl.hidden = true;
+      st.inverseBCheckEl = /** @type {HTMLInputElement} */ (el("input"));
+      st.inverseBCheckEl.type = "checkbox";
+      st.inverseBCheckEl.checked = false;
+      st.inverseBCheckEl.addEventListener("change", () => {
+        stopMotion();
+        st.useInverseB = Boolean(st.inverseBCheckEl && st.inverseBCheckEl.checked);
+        if (st.matrixA) syncVectorB(st.matrixA.getDimensions().rows);
+        syncInverseSubControls();
+        solve();
+      });
+      const lblSpan = el("span");
+      if (stepRenderer) lblSpan.appendChild(stepRenderer.renderMathText("Solve Ax = b")); else lblSpan.textContent = "Solve Ax = b";
+      st.inverseBWrapEl.append(st.inverseBCheckEl, lblSpan);
+      headerTools.appendChild(st.inverseBWrapEl);
+    }
+    inputHead.appendChild(headerTools);
     inputCard.appendChild(inputHead);
 
-    controlRail = matrixInput.createControlRail({
-      onSolve: solve,
-      onPreset: handlePresetClick,
-      onClear: handleClear,
-      presetNumber: 1,
-      presetTitle: ""
+    st.controlRail = matrixInput.createControlRail({
+      onSolve: solve, onPreset: handlePresetClick, onClear: handleClear, presetNumber: 1, presetTitle: ""
+    });
+    const editorsCol = el("div", "lass-editors-area"), sysRow = el("div", "lass-gj-system-inputs");
+    st.matrixA = matrixInput.createMatrixInput({ name: "Matrix A", rows: 3, cols: 3, onEdit: handleEdit, onSolve: solve });
+    st.matrixA.gridEl.addEventListener("focusout", (e) => {
+      if (e.target instanceof HTMLInputElement && !e.target.readOnly) commitSingularityBadgeIfValid();
     });
 
-    const editorsCol = el("div", "lass-editors-area");
-    const sysRow = el("div", "lass-gj-system-inputs");
-
-    matrixA = matrixInput.createMatrixInput({
-      name: "Matrix A",
-      rows: 3,
-      cols: 3,
-      onEdit: handleEdit,
-      onSolve: solve
-    });
-
-    // Synced constant vector b beside Matrix A (Linear System mode only)
-    bWrapEl = el("div", "lass-gj-b-wrap");
+    st.bWrapEl = el("div", "lass-gj-b-wrap");
     const bHead = el("div", "lass-matrix-editor-head");
     bHead.appendChild(el("div", "lass-matrix-title", "Vector b"));
-    bBracketEl = el("div", "lass-vec-bracket lass-vec-bracket-target");
-    bWrapEl.append(bHead, bBracketEl);
+    st.bBracketEl = el("div", "lass-vec-bracket lass-vec-bracket-target");
+    st.bWrapEl.append(bHead, st.bBracketEl);
 
-    bBracketEl.addEventListener("focusin", (e) => {
-      if (e.target instanceof HTMLInputElement) e.target.select();
+    st.bBracketEl.addEventListener("focusin", (e) => { if (e.target instanceof HTMLInputElement) e.target.select(); });
+    st.bBracketEl.addEventListener("focusout", (e) => { if (e.target instanceof HTMLInputElement) e.target.value = e.target.value.trim(); });
+    st.bBracketEl.addEventListener("input", (e) => {
+      if (e.target instanceof HTMLInputElement) { e.target.classList.remove("lass-cell-error"); handleEdit(); }
     });
-    bBracketEl.addEventListener("focusout", (e) => {
-      if (e.target instanceof HTMLInputElement) e.target.value = e.target.value.trim();
-    });
-    bBracketEl.addEventListener("input", (e) => {
-      if (e.target instanceof HTMLInputElement) {
-        e.target.classList.remove("lass-cell-error");
-        handleEdit();
-      }
-    });
-    bBracketEl.addEventListener("keydown", (e) => {
+    st.bBracketEl.addEventListener("keydown", (e) => {
       if (!(e.target instanceof HTMLInputElement)) return;
       const r = Number(e.target.dataset.row);
-      if (e.key === "Enter") {
-        e.preventDefault();
-        e.target.value = e.target.value.trim();
-        solve();
-      } else if (e.key === "ArrowUp" && r > 0) {
-        e.preventDefault();
-        bInputs[r - 1].focus();
-        bInputs[r - 1].select();
-      } else if (e.key === "ArrowDown" && r + 1 < bInputs.length) {
-        e.preventDefault();
-        bInputs[r + 1].focus();
-        bInputs[r + 1].select();
-      }
+      if (e.key === "Enter") { e.preventDefault(); e.target.value = e.target.value.trim(); solve(); }
+      else if (e.key === "ArrowUp" && r > 0) { e.preventDefault(); st.bInputs[r - 1].focus(); st.bInputs[r - 1].select(); }
+      else if (e.key === "ArrowDown" && r + 1 < st.bInputs.length) { e.preventDefault(); st.bInputs[r + 1].focus(); st.bInputs[r + 1].select(); }
     });
 
-    sysRow.append(matrixA.root, bWrapEl);
+    sysRow.append(st.matrixA.root, st.bWrapEl);
     editorsCol.appendChild(sysRow);
-
     const bodyRow = el("div", "lass-workbench-body");
-    bodyRow.append(controlRail.root, editorsCol);
+    bodyRow.append(st.controlRail.root, editorsCol);
     inputCard.appendChild(bodyRow);
-    leftCol.appendChild(inputCard);
 
-    // Live independent R1-R4 Axiom Audit card (visible in Echelon Audit mode)
-    auditPanelEl = el("section", "lass-card lass-audit-card");
-    auditPanelEl.hidden = true;
+    st.auditPanelEl = el("section", "lass-card lass-audit-card");
+    st.auditPanelEl.hidden = true;
     const auditHead = el("div", "lass-card-header");
-    auditHead.appendChild(el("h2", "lass-card-heading", "Echelon Form Audit"));
-    auditClassEl = el("div", "lass-badge-row");
-    auditHead.appendChild(auditClassEl);
-    auditBadgeHostEl = el("div", "lass-audit-grid");
-    auditPanelEl.append(auditHead, auditBadgeHostEl);
-    leftCol.appendChild(auditPanelEl);
+    st.auditClassEl = el("div", "lass-badge-row");
+    auditHead.append(el("h2", "lass-card-heading", "Echelon Form Audit"), st.auditClassEl);
+    st.auditBadgeHostEl = el("div", "lass-audit-grid");
+    st.auditPanelEl.append(auditHead, st.auditBadgeHostEl);
+    leftCol.append(inputCard, st.auditPanelEl);
 
-    // Right column: Shared Timeline Stage + Fixed Answer Dock beneath it
     const rightCol = el("div", "lass-gj-col");
-    stageCtrl = timelineStage.createStage({
-      heading: "Elimination Stage",
-      bracket: "square",
-      onDockDimChange: applyDockDim
-    });
-
-    dockCardEl = el("section", "lass-card lass-answer-dock");
+    st.stageCtrl = timelineStage.createStage({ heading: "Elimination Stage", bracket: "square", onDockDimChange: applyDockDim });
+    st.dockCardEl = el("section", "lass-card lass-answer-dock");
     const dockHead = el("div", "lass-card-header");
     dockHead.appendChild(el("h2", "lass-card-heading", "Result"));
-    dockStaleEl = el("div", "lass-stale-banner", "Input changed \u2014 click Solve");
-    dockStaleEl.hidden = true;
-    dockBodyEl = el("div", "lass-result-grid");
-    sendBarEl = el("div", "lass-send-bar");
-    sendBarEl.hidden = true;
-    dockCardEl.append(dockHead, dockStaleEl, dockBodyEl, sendBarEl);
-
-    rightCol.append(stageCtrl.root, dockCardEl);
+    st.dockStaleEl = el("div", "lass-stale-banner", "Input changed \u2014 click Solve");
+    st.dockStaleEl.hidden = true;
+    st.dockBodyEl = el("div", "lass-result-grid");
+    st.sendBarEl = el("div", "lass-send-bar");
+    st.sendBarEl.hidden = true;
+    st.dockCardEl.append(dockHead, st.dockStaleEl, st.dockBodyEl, st.sendBarEl);
+    rightCol.append(st.stageCtrl.root, st.dockCardEl);
     grid.append(leftCol, rightCol);
     sectionEl.append(head, grid);
-
-    // Load initial L2.1 preset ("Unique 3x3 System")
     loadPreset(0, { animate: false });
   }
 
   const api = Object.freeze({
-    init,
-    solve,
-    receiveMatrix,
-    setMode,
-    onTabDeactivate,
-    getMode: () => mode
+    init, solve, receiveMatrix, setMode, setInverseMethod, onTabDeactivate: stopMotion, getMode: () => st.mode
   });
 
   if (typeof module !== "undefined" && module.exports) module.exports = api;

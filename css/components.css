@@ -1159,7 +1159,7 @@
   justify-content: center;
   font-family: var(--lass-font-mono);
   font-variant-numeric: tabular-nums;
-  transition: box-shadow 180ms var(--lass-ease), background-color 180ms var(--lass-ease);
+  transition: box-shadow 220ms var(--lass-ease), background-color 220ms var(--lass-ease), border-color 220ms var(--lass-ease);
 }
 
 .lass-matrix-grid .lass-cell:focus-within {
@@ -1167,6 +1167,8 @@
 }
 
 .lass-matrix-grid .lass-cell .lass-cell-input {
+  position: relative;
+  z-index: 1;
   width: 100%;
   height: 100%;
   padding: 5px 7px;
@@ -1183,6 +1185,8 @@
 }
 
 .lass-cell-text {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1197,13 +1201,45 @@
 
 /* Luminous Translucent Mutated-Cell Inward Glow & Two-Layer Odometer Drum (520ms) */
 .lass-cell.is-spinning {
+  background: transparent;
+}
+
+.lass-cell.is-spinning::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
   background: linear-gradient(180deg, rgba(207, 230, 253, 0.72) 0%, rgba(231, 242, 254, 0.56) 100%);
   box-shadow: inset 0 0 0 1px rgba(78, 154, 241, 0.52), inset 0 0 12px rgba(78, 154, 241, 0.22);
+  opacity: 0;
+  will-change: opacity;
+  animation: lassCellSpinGlow 500ms linear forwards;
+}
+
+@keyframes lassCellSpinGlow {
+  0% {
+    opacity: 0;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  16% {
+    opacity: 1;
+    animation-timing-function: linear;
+  }
+  50% {
+    opacity: 1;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  100% {
+    opacity: 0;
+  }
 }
 
 .lass-cell .odometer-drum {
   position: absolute;
   inset: 0;
+  z-index: 1;
   pointer-events: none;
   overflow: hidden;
   -webkit-mask-image: linear-gradient(180deg, transparent 0%, #322B28 18%, #322B28 82%, transparent 100%);
@@ -1266,18 +1302,26 @@
   background: linear-gradient(90deg, rgba(207, 230, 253, 0.78), rgba(242, 247, 255, 0.92), rgba(207, 230, 253, 0.78));
   border: 1.5px solid rgba(78, 154, 241, 0.74);
   box-shadow: inset 0 0 9px rgba(78, 154, 241, 0.22), 0 0 0 2px rgba(78, 154, 241, 0.20);
-  animation: lassSwapHaloFade 400ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  opacity: 0;
+  will-change: opacity;
+  animation: lassSwapHaloFade 380ms linear forwards;
 }
 
 @keyframes lassSwapHaloFade {
   0% {
     opacity: 0;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   }
   20% {
     opacity: 1;
+    animation-timing-function: linear;
   }
-  80% {
+  48% {
     opacity: 1;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  95% {
+    opacity: 0;
   }
   100% {
     opacity: 0;
@@ -1285,10 +1329,16 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .lass-cell.is-spinning::before,
   .lass-cell .odometer-drum,
   .lass-odometer-track,
   .lass-swap-halo {
     animation: none !important;
+    opacity: 0 !important;
+  }
+
+  .lass-matrix-grid .lass-cell {
+    transition: none !important;
   }
 }
 
@@ -2118,4 +2168,175 @@
   font-size: 0.8125rem;
   color: var(--lass-ink);
   line-height: 1.4;
+}
+
+/* Lesson 2.2 Homogeneous, Matrix Inverse & Elementary Factorization Extensions */
+.lass-gj-header-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 10px;
+}
+
+.lass-ero-pill-sm {
+  padding: 2px 7px;
+  font-size: 0.76rem;
+}
+
+.lass-inverse-formula-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+}
+
+.lass-inverse-eq-lhs {
+  display: inline-flex;
+  align-items: center;
+  font-family: var(--lass-font-mono);
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--lass-ink);
+  white-space: nowrap;
+}
+
+.lass-info-notice {
+  padding: 9px 11px;
+  border-radius: var(--lass-radius-sm);
+  background: linear-gradient(180deg, var(--lass-bg) 0%, var(--lass-paper-well) 100%);
+  border: 1px solid var(--lass-border);
+  font-size: 0.82rem;
+  color: var(--lass-ink-secondary);
+  line-height: 1.45;
+}
+
+.lass-factor-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.lass-factor-equation {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: var(--lass-radius-sm);
+  background: linear-gradient(180deg, var(--lass-bg) 0%, var(--lass-paper-well) 100%);
+  border: 1px solid var(--lass-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  min-width: 0;
+}
+
+.lass-factor-eq-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-width: 0;
+}
+
+.lass-factor-eq-sub {
+  padding-top: 6px;
+  border-top: 1px dashed var(--lass-border);
+}
+
+.lass-factor-sub-lhs {
+  font-family: var(--lass-font-mono);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--lass-ink-secondary);
+  white-space: nowrap;
+}
+
+.lass-factor-sym-seq {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 6px;
+  min-width: 0;
+}
+
+.lass-factor-sym-item {
+  font-family: var(--lass-font-mono);
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--lass-accent-ink);
+  white-space: nowrap;
+}
+
+.lass-factor-sym-sub {
+  font-family: var(--lass-font-mono);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--lass-ink-secondary);
+  white-space: nowrap;
+}
+
+.lass-factor-dot {
+  font-family: var(--lass-font-mono);
+  font-weight: 700;
+  color: var(--lass-ink-muted);
+  user-select: none;
+}
+
+.lass-factor-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 9px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 4px;
+  min-width: 0;
+}
+
+.lass-factor-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 11px;
+  border-radius: var(--lass-radius-sm);
+  border: 1px solid var(--lass-border);
+  background: linear-gradient(180deg, var(--lass-card) 0%, var(--lass-bg) 100%);
+  min-width: 0;
+}
+
+.lass-factor-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed var(--lass-border);
+}
+
+.lass-factor-card-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.lass-factor-eq-mark {
+  font-family: var(--lass-font-mono);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--lass-ink-muted);
+}
+
+.lass-factor-plain {
+  font-family: var(--lass-font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--lass-ink);
+}
+
+.lass-factor-inverse-note {
+  font-family: var(--lass-font-mono);
+  font-size: 0.74rem;
+  color: var(--lass-ink-muted);
+  line-height: 1.35;
 }

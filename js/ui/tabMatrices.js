@@ -12,8 +12,10 @@
     { id: "power", label: "Matrix Powers" }, { id: "classify", label: "Transpose & Classes" }, { id: "identity", label: "Identity Matrix" }
   ]);
   const SEND_TARGETS = Object.freeze([
-    { id: "matrices", label: "Matrices", squareOnly: false },
-    { id: "gaussJordan", label: "Gauss-Jordan", squareOnly: false }, { id: "determinants", label: "Determinants", squareOnly: true }
+    { id: "matrices", tabId: "matrices", feature: null, label: "Matrices", squareOnly: false },
+    { id: "gaussJordan", tabId: "gaussJordan", feature: null, label: "Gauss-Jordan", squareOnly: false },
+    { id: "invert", tabId: "gaussJordan", feature: "gaussJordan.inverse", label: "Invert", squareOnly: true },
+    { id: "determinants", tabId: "determinants", feature: null, label: "Determinant", squareOnly: true }
   ]);
 
   /** @type {Record<string, any>} */
@@ -128,7 +130,10 @@
   function renderSendBar() {
     if (!st.sendBar) return;
     st.sendBar.replaceChildren();
-    const main = root.LASS && root.LASS.main, activeTargets = main ? SEND_TARGETS.filter((t) => main.hasTab(t.id)) : [];
+    const main = root.LASS && root.LASS.main;
+    const activeTargets = main
+      ? SEND_TARGETS.filter((t) => main.hasTab(t.tabId) && (!t.feature || main.hasFeature(t.feature)))
+      : [];
     if (!main || st.pipeCandidates.length === 0 || activeTargets.length === 0) { st.sendBar.hidden = true; return; }
     const selected = st.pipeCandidates.find((/** @type {any} */ p) => p.label === st.pipeChoice) || st.pipeCandidates[0];
     st.pipeChoice = selected.label;

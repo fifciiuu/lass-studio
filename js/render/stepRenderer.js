@@ -353,11 +353,14 @@
 
   /**
    * Render a uniform parametric solution x = x_p + sum(param_k * v_k) using exact Fraction
-   * column vectors with flex-wrap: wrap layout.
-   * @param {{ particular: readonly any[], freeVectors: readonly { param: string, vector: readonly any[] }[] }} solution
+   * column vectors with flex-wrap: wrap layout. When omitParticular is true (or
+   * solution.omitParticularInDisplay is true) and nontrivial freeVectors exist, omits the
+   * redundant "0 +" particular vector so homogeneous solutions display cleanly as x = r v_1 + ...
+   * @param {{ particular: readonly any[], freeVectors: readonly { param: string, vector: readonly any[] }[], omitParticularInDisplay?: boolean }} solution
+   * @param {{ omitParticular?: boolean }} [options]
    * @returns {HTMLDivElement}
    */
-  function renderParametricSolution(solution) {
+  function renderParametricSolution(solution, options) {
     const wrap = document.createElement("div");
     wrap.className = "lass-parametric-wrap";
 
@@ -369,17 +372,26 @@
     lhs.textContent = "x =";
     expr.appendChild(lhs);
 
-    expr.appendChild(renderColumnVector(solution.particular));
+    const freeList = Array.isArray(solution.freeVectors) ? solution.freeVectors : [];
+    const omitParticular = freeList.length > 0 && Boolean(
+      (options && options.omitParticular) || solution.omitParticularInDisplay
+    );
 
-    for (let k = 0; k < solution.freeVectors.length; k++) {
-      const term = solution.freeVectors[k];
+    if (!omitParticular) {
+      expr.appendChild(renderColumnVector(solution.particular));
+    }
+
+    for (let k = 0; k < freeList.length; k++) {
+      const term = freeList[k];
       const termWrap = document.createElement("div");
       termWrap.className = "lass-parametric-term";
 
-      const plus = document.createElement("span");
-      plus.className = "lass-parametric-op";
-      plus.textContent = "+";
-      termWrap.appendChild(plus);
+      if (!omitParticular || k > 0) {
+        const plus = document.createElement("span");
+        plus.className = "lass-parametric-op";
+        plus.textContent = "+";
+        termWrap.appendChild(plus);
+      }
 
       const paramEl = document.createElement("span");
       paramEl.className = "lass-parametric-param";
@@ -392,18 +404,222 @@
 
     wrap.appendChild(expr);
 
-    if (solution.freeVectors.length > 0) {
+    if (freeList.length > 0) {
       const domain = document.createElement("div");
       domain.className = "lass-parametric-domain";
-      for (let k = 0; k < solution.freeVectors.length; k++) {
+      for (let k = 0; k < freeList.length; k++) {
         if (k > 0) domain.appendChild(document.createTextNode(", "));
-        domain.appendChild(renderMathText(solution.freeVectors[k].param));
+        domain.appendChild(renderMathText(freeList[k].param));
       }
       domain.appendChild(document.createTextNode(` ${IN_SET} ${REAL_R}`));
       wrap.appendChild(domain);
     }
 
     return wrap;
+  }
+
+  /**
+   * Render elementary matrix factorization A = E_1^-1 E_2^-1 ... E_k^-1 and factor matrices
+   * strictly using semantic <sup>/<sub> DOM nodes and renderMatrix() (zero raw innerHTML).
+   * @param {{
+   *   n: number,
+   *   factors: readonly { stepIndex: number, opLabel: string, plainOp: string, matrix: readonly (readonly any[])[], forwardPlainOp?: string }[],
+   *   inverseProductFactors?: readonly { stepIndex: number, opLabel: string }[]
+   * }} fac
+   * @returns {HTMLDivElement}
+   */
+  function renderElementaryFactorization(fac) {
+    const wrap = document.createElement("div");
+    wrap.className = "lass-factor-wrap";
+
+    const eqBox = document.createElement("div");
+    eqBox.className = "lass-factor-equation";
+
+    // Row 1: Symbolic product A = E_1^-1 E_2^-1 ... E_k^-1
+    const symRow = document.createElement("div");
+    symRow.className = "lass-factor-eq-row";
+    const symLhs = document.createElement("span");
+    symLhs.className = "lass-parametric-lhs";
+    symLhs.textContent = "A =";
+    symRow.appendChild(symLhs);
+    const symSeq = document.createElement("div");
+    symSeq.className = "lass-factor-sym-seq";
+    for (let i = 0; i < fac.factors.length; i++) {
+      const f = fac.factors[i];
+      const item = createSymbol("E", String(f.stepIndex), "-1");
+      item.className = "lass-factor-sym-item";
+      symSeq.appendChild(item);
+    }
+    symRow.appendChild(symSeq);
+    eqBox.appendChild(symRow);
+
+    // Row 2: Explicit ERO operation labels
+    const opRow = document.createElement("div");
+    opRow.className = "lass-factor-eq-row";
+    const opLhs = document.createElement("span");
+    opLhs.className = "lass-parametric-lhs";
+    opLhs.textContent = "A =";
+    opRow.appendChild(opLhs);
+    const opSeq = document.createElement("div");
+    opSeq.className = "lass-factor-sym-seq";
+    for (let i = 0; i < fac.factors.length; i++) {
+      if (i > 0) {
+        const dot = document.createElement("span");
+        dot.className = "lass-factor-dot";
+        dot.textContent = MID_DOT;
+        opSeq.appendChild(dot);
+      }
+      const pill = document.createElement("span");
+      pill.className = "lass-ero-pill lass-ero-pill-sm";
+      pill.appendChild(renderMathText(fac.factors[i].opLabel));
+      opSeq.appendChild(pill);
+    }
+    opRow.appendChild(opSeq);
+    eqBox.appendChild(opRow);
+
+    // Row 3: Companion inverse product A^-1 = E_k ... E_1
+    if (Array.isArray(fac.inverseProductFactors) && fac.inverseProductFactors.length > 0) {
+      const invRow = document.createElement("div");
+      invRow.className = "lass-factor-eq-row lass-factor-eq-sub";
+      const invLhs = document.createElement("span");
+      invLhs.className = "lass-factor-sub-lhs";
+      invLhs.appendChild(createSymbol("A", null, "-1"));
+      invLhs.appendChild(document.createTextNode(" ="));
+      invRow.appendChild(invLhs);
+      const invSeq = document.createElement("div");
+      invSeq.className = "lass-factor-sym-seq";
+      for (let i = 0; i < fac.inverseProductFactors.length; i++) {
+        const fwd = fac.inverseProductFactors[i];
+        const sym = createSymbol("E", String(fwd.stepIndex), null);
+        sym.className = "lass-factor-sym-sub";
+        invSeq.appendChild(sym);
+      }
+      invRow.appendChild(invSeq);
+      eqBox.appendChild(invRow);
+    }
+
+    wrap.appendChild(eqBox);
+
+    // Factor matrix cards in left-to-right multiplication order
+    const list = document.createElement("div");
+    list.className = "lass-factor-list";
+    for (let i = 0; i < fac.factors.length; i++) {
+      const f = fac.factors[i];
+      const card = document.createElement("article");
+      card.className = "lass-factor-card";
+
+      const head = document.createElement("div");
+      head.className = "lass-factor-card-head";
+
+      const idGroup = document.createElement("div");
+      idGroup.className = "lass-factor-card-id";
+      const sym = createSymbol("E", String(f.stepIndex), "-1");
+      sym.className = "lass-factor-sym-item";
+      const eq = document.createElement("span");
+      eq.className = "lass-factor-eq-mark";
+      eq.textContent = "=";
+      const pill = document.createElement("span");
+      pill.className = "lass-ero-pill lass-ero-pill-sm";
+      pill.appendChild(renderMathText(f.opLabel));
+      idGroup.append(sym, eq, pill);
+
+      const plain = document.createElement("span");
+      plain.className = "lass-factor-plain";
+      plain.appendChild(renderMathText(f.plainOp));
+      head.append(idGroup, plain);
+
+      const scroll = document.createElement("div");
+      scroll.className = "lass-matrix-scroll";
+      scroll.appendChild(renderMatrix(f.matrix, { bracket: "square" }).root);
+
+      card.append(head, scroll);
+
+      if (f.forwardPlainOp) {
+        const note = document.createElement("div");
+        note.className = "lass-factor-inverse-note";
+        note.appendChild(document.createTextNode("Inverts "));
+        note.appendChild(createSymbol("E", String(f.stepIndex), null));
+        note.appendChild(document.createTextNode(": "));
+        note.appendChild(renderMathText(f.forwardPlainOp));
+        card.appendChild(note);
+      }
+
+      list.appendChild(card);
+    }
+
+    wrap.appendChild(list);
+    return wrap;
+  }
+
+  const AUDIT_RULES = Object.freeze([
+    Object.freeze({ key: "R1", label: "Zero rows at bottom" }),
+    Object.freeze({ key: "R2", label: "Leading entries equal 1" }),
+    Object.freeze({ key: "R3", label: "Leading entries step right" }),
+    Object.freeze({ key: "R4", label: "Leading columns zero elsewhere" })
+  ]);
+
+  /**
+   * Render independent R1-R4 echelon axiom verification cards (Matcha pass / Coral fail).
+   * @param {{ rules: Record<string, boolean>, reasons?: Record<string, string> }} audit
+   * @returns {DocumentFragment}
+   */
+  function renderAuditCards(audit) {
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < AUDIT_RULES.length; i++) {
+      const rm = AUDIT_RULES[i];
+      const passed = Boolean(audit && audit.rules && audit.rules[rm.key]);
+      const card = document.createElement("div");
+      card.className = passed ? "lass-audit-item is-pass" : "lass-audit-item is-fail";
+
+      const top = document.createElement("div");
+      top.className = "lass-audit-item-top";
+      const code = document.createElement("span");
+      code.className = "lass-audit-rule-code";
+      code.appendChild(renderMathText(rm.key));
+      const status = document.createElement("span");
+      status.className = passed ? "lass-badge lass-badge-matcha" : "lass-badge lass-badge-coral";
+      status.textContent = passed ? "Pass" : "Fail";
+      top.append(code, status);
+
+      const desc = document.createElement("div");
+      desc.className = "lass-audit-rule-desc";
+      desc.textContent = rm.label;
+      card.append(top, desc);
+
+      if (!passed && audit && audit.reasons && audit.reasons[rm.key]) {
+        const reason = document.createElement("div");
+        reason.className = "lass-audit-rule-reason";
+        reason.appendChild(renderMathText(audit.reasons[rm.key]));
+        card.appendChild(reason);
+      }
+      frag.appendChild(card);
+    }
+    return frag;
+  }
+
+  /**
+   * Render the 2x2 closed-form inverse formula block A^-1 = (1 / det) * [[d, -b], [-c, a]].
+   * @param {{ determinant: any, adjugate: readonly (readonly any[])[] }} res
+   * @returns {HTMLDivElement}
+   */
+  function renderInverse2x2Formula(res) {
+    const block = document.createElement("div");
+    block.className = "lass-matrix-result-block";
+    const head = document.createElement("div");
+    head.className = "lass-result-label";
+    head.textContent = "Closed-Form Formula";
+
+    const row = document.createElement("div");
+    row.className = "lass-inverse-formula-row";
+    const lhs = document.createElement("span");
+    lhs.className = "lass-inverse-eq-lhs";
+    lhs.append(createSymbol("A", null, "-1"), document.createTextNode(" ="));
+    const scroll = document.createElement("div");
+    scroll.className = "lass-matrix-scroll";
+    scroll.appendChild(renderMatrix(res.adjugate, { bracket: "square", factor: res.determinant.inv() }).root);
+    row.append(lhs, scroll);
+    block.append(head, row);
+    return block;
   }
 
   const api = Object.freeze({
@@ -423,7 +639,10 @@
     renderMatrix,
     renderStepHeader,
     renderColumnVector,
-    renderParametricSolution
+    renderParametricSolution,
+    renderElementaryFactorization,
+    renderAuditCards,
+    renderInverse2x2Formula
   });
 
   if (typeof module !== "undefined" && module.exports) module.exports = api;
