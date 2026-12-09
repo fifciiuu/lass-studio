@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * LASS Studio — Immutable Cycling Presets Registry (js/core/presets.js)
- * Curated core, L1.1 vectors, L1.2 innerProduct, L1.3 matrices, and L2.1 gaussJordan presets
+ * Curated core, L1.1 vectors, L1.2 innerProduct, L1.3 matrices, L2.1 gaussJordan, and L2.2 inversion presets
  * with recursive deepFreeze/deepClone (zero JSON.stringify).
  */
 (function (root) {
@@ -281,6 +281,54 @@
         b: ["1", "2", "3"],
         augmented: [["1", "0", "0", "1"], ["0", "0", "1", "2"], ["0", "1", "0", "3"]],
         matrix: [["1", "0", "0"], ["0", "0", "1"], ["0", "1", "0"]]
+      }
+    ],
+    inversion: [
+      {
+        id: "inv-1",
+        title: "Invertible 3x3",
+        mode: "inverse",
+        method: "gaussJordan",
+        A: [["1", "-4", "2"], ["-1", "3", "-3"], ["3", "-10", "9"]],
+        b: ["1", "0", "0"]
+      },
+      {
+        id: "inv-2",
+        title: "Singular 3x3",
+        mode: "inverse",
+        method: "gaussJordan",
+        A: [["1", "-4", "3"], ["-1", "1", "0"], ["0", "-3", "3"]],
+        b: ["2", "-1", "3"]
+      },
+      {
+        id: "inv-3",
+        title: "Midterm 2x2 System",
+        mode: "solveByInverse",
+        method: "shortcut2x2",
+        A: [["2", "3"], ["3", "2"]],
+        b: ["4", "7"]
+      },
+      {
+        id: "inv-4",
+        title: "Midterm 5x5",
+        mode: "solveByInverse",
+        method: "gaussJordan",
+        A: [
+          ["2", "1", "3", "1", "0"],
+          ["1", "1", "0", "1", "1"],
+          ["1", "0", "1", "1", "1"],
+          ["1", "1", "1", "2", "1"],
+          ["0", "1", "1", "1", "2"]
+        ],
+        b: ["3", "-1", "4", "2", "1"]
+      },
+      {
+        id: "inv-5",
+        title: "Homogeneous Kernel",
+        mode: "homogeneous",
+        method: "gaussJordan",
+        A: [["1", "2", "-1", "3"], ["2", "4", "1", "0"], ["3", "6", "0", "3"]],
+        b: ["0", "0", "0"]
       }
     ]
   });
