@@ -9,7 +9,8 @@
   const ENABLED_TABS = Object.freeze([
     Object.freeze({ id: "vectors", label: "Vectors", moduleKey: "tabVectors" }),
     Object.freeze({ id: "matrices", label: "Matrices", moduleKey: "tabMatrices" }),
-    Object.freeze({ id: "gaussJordan", label: "Gauss-Jordan", moduleKey: "tabGaussJordan" })
+    Object.freeze({ id: "gaussJordan", label: "Gauss-Jordan", moduleKey: "tabGaussJordan" }),
+    Object.freeze({ id: "determinants", label: "Determinants", moduleKey: "tabDeterminants" })
   ]);
 
   const ENABLED_FEATURES = Object.freeze({
@@ -204,6 +205,13 @@
       add("circle", { cx: "19", cy: "18.75", r: "2", fill: "#569E74" });
       add("circle", { cx: "24.75", cy: "24.25", r: "2", fill: "#2F6FD6" });
       add("path", { d: "M10.5 7.5H7.5V30.5H10.5M27.5 7.5H30.5V30.5H27.5", stroke: "#322B28", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" });
+    } else if (tabId === "determinants") {
+      // Straight | | determinant bars with downward (+) and upward (-) diagonal cross-arrows
+      add("rect", { x: "11", y: "9.5", width: "16", height: "19", rx: "2.5", fill: "#E7F2FE" });
+      add("path", { d: "M9 7.5V30.5M29 7.5V30.5", stroke: "#322B28", "stroke-width": "2.1", "stroke-linecap": "round" });
+      add("path", { d: "M13.25 12.5L24.75 25.5M24.75 25.5H20.6M24.75 25.5V21.3", stroke: "#2F6FD6", "stroke-width": "1.9", "stroke-linecap": "round", "stroke-linejoin": "round" });
+      add("path", { d: "M13.25 25.5L24.75 12.5M24.75 12.5H20.6M24.75 12.5V16.7", stroke: "#569E74", "stroke-width": "1.9", "stroke-linecap": "round", "stroke-linejoin": "round" });
+      add("circle", { cx: "19", cy: "19", r: "1.6", fill: "#FFFFFF", stroke: "#4E9AF1", "stroke-width": "1.4" });
     } else {
       add("rect", { x: "11.5", y: "10", width: "6.5", height: "6.5", rx: "2", fill: "#E7F2FE", stroke: "#4E9AF1", "stroke-width": "1.4" });
       add("rect", { x: "20", y: "10", width: "6.5", height: "6.5", rx: "2", fill: "#FCF9F2", stroke: "#CFC5B2", "stroke-width": "1.4" });
@@ -295,6 +303,16 @@
       if (!gjMod || typeof gjMod.receiveMatrix !== "function") return false;
       navigateTo("gaussJordan");
       gjMod.receiveMatrix(matrix, { mode: "inverse", method: "gaussJordan" });
+      return true;
+    }
+
+    if (targetId === "determinant" || targetId === "determinants") {
+      if (!hasTab("determinants")) return false;
+      if (matrix.length !== matrix[0].length) return false;
+      const detMod = LASS.tabDeterminants;
+      if (!detMod || typeof detMod.receiveMatrix !== "function") return false;
+      navigateTo("determinants");
+      detMod.receiveMatrix(matrix, options);
       return true;
     }
 

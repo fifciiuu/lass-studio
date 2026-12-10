@@ -160,15 +160,19 @@
   }
 
   /**
-   * Apply culprit and optional changed-row/col classes to an existing stage matrix grid in place.
+   * Apply culprit, optional main-diagonal, and optional changed-row/col classes to a stage grid in place.
+   * When culpritColsFromDiag is true (determinant early-exit zero pivot column k), highlights rows k..n-1
+   * in column k in coral-berry while always clearing stale diagonal highlights.
    * @param {HTMLElement} gridEl
-   * @param {{ culpritRows?: readonly number[], culpritCols?: readonly number[], changedRows?: readonly number[], changedCols?: readonly number[], highlightChanged?: boolean }} [opts]
+   * @param {{ culpritRows?: readonly number[], culpritCols?: readonly number[], culpritColsFromDiag?: boolean, highlightDiagonal?: boolean, changedRows?: readonly number[], changedCols?: readonly number[], highlightChanged?: boolean }} [opts]
    */
   function applyCellHighlights(gridEl, opts) {
     if (!gridEl) return;
     const cfg = opts || {};
     const cRows = new Set(cfg.culpritRows || []);
     const cCols = new Set(cfg.culpritCols || []);
+    const fromDiag = Boolean(cfg.culpritColsFromDiag);
+    const showDiag = Boolean(cfg.highlightDiagonal) && cRows.size === 0 && cCols.size === 0;
     const chRows = cfg.highlightChanged ? new Set(cfg.changedRows || []) : new Set();
     const chCols = cfg.highlightChanged ? new Set(cfg.changedCols || []) : new Set();
     const cells = gridEl.querySelectorAll(".lass-cell");
@@ -176,9 +180,12 @@
       const cell = /** @type {HTMLElement} */ (cells[i]);
       const r = Number(cell.dataset.row);
       const c = Number(cell.dataset.col);
-      const isCulprit = cRows.has(r) || cCols.has(c);
-      const isChanged = !isCulprit && (chRows.has(r) || chCols.has(c));
+      const isColCulprit = cCols.has(c) && (!fromDiag || r >= c);
+      const isCulprit = cRows.has(r) || isColCulprit;
+      const isDiag = showDiag && !isCulprit && r === c;
+      const isChanged = !isCulprit && !isDiag && (chRows.has(r) || chCols.has(c));
       cell.classList.toggle("lass-cell-culprit", isCulprit);
+      cell.classList.toggle("lass-cell-diag", isDiag);
       cell.classList.toggle("lass-cell-changed", isChanged);
     }
   }
@@ -194,6 +201,8 @@
    *   factor?: any,
    *   culpritRows?: readonly number[],
    *   culpritCols?: readonly number[],
+   *   culpritColsFromDiag?: boolean,
+   *   highlightDiagonal?: boolean,
    *   changedRows?: readonly number[],
    *   changedCols?: readonly number[],
    *   highlightChanged?: boolean,
@@ -266,6 +275,8 @@
     applyCellHighlights(gridEl, {
       culpritRows: opts.culpritRows,
       culpritCols: opts.culpritCols,
+      culpritColsFromDiag: Boolean(opts.culpritColsFromDiag),
+      highlightDiagonal: Boolean(opts.highlightDiagonal),
       changedRows: opts.changedRows,
       changedCols: opts.changedCols,
       highlightChanged: Boolean(opts.highlightChanged)
@@ -306,15 +317,26 @@
       if (step.opLabel) {
         const pill = document.createElement("span");
         pill.className = "lass-ero-pill";
-        if (step.opType === "CONTRADICTION") pill.classList.add("lass-ero-pill-coral");
-        else if (step.opType === "RESULT") pill.classList.add("lass-ero-pill-matcha");
+        const hasCulprit = Boolean(
+          (step.culpritRows && step.culpritRows.length > 0) ||
+          (step.culpritCols && step.culpritCols.length > 0)
+        );
+        if (step.opType === "CONTRADICTION" || (step.opType === "RESULT" && hasCulprit)) {
+          pill.classList.add("lass-ero-pill-coral");
+        } else if (step.opType === "RESULT") {
+          pill.classList.add("lass-ero-pill-matcha");
+        }
         pill.appendChild(renderMathText(step.opLabel));
         left.appendChild(pill);
       }
 
       if (step.plainOp) {
         const plain = document.createElement("span");
-        plain.className = step.opType === "CONTRADICTION"
+        const isCoral = step.opType === "CONTRADICTION" || Boolean(
+          step.opType === "RESULT" &&
+          ((step.culpritRows && step.culpritRows.length > 0) || (step.culpritCols && step.culpritCols.length > 0))
+        );
+        plain.className = isCoral
           ? "lass-step-plain lass-step-plain-coral"
           : "lass-step-plain";
         plain.appendChild(renderMathText(step.plainOp));

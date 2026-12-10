@@ -1157,9 +1157,20 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  color: var(--lass-ink);
   font-family: var(--lass-font-mono);
   font-variant-numeric: tabular-nums;
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
   transition: box-shadow 220ms var(--lass-ease), background-color 220ms var(--lass-ease), border-color 220ms var(--lass-ease);
+}
+
+@media (max-width: 1120px) {
+  .lass-matrix-grid .lass-cell {
+    font-size: 0.8125rem;
+  }
 }
 
 .lass-matrix-grid .lass-cell:focus-within {
@@ -1173,6 +1184,12 @@
   height: 100%;
   padding: 5px 7px;
   background-color: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  text-align: inherit;
 }
 
 .lass-matrix-grid .lass-cell .lass-cell-input:focus {
@@ -1193,9 +1210,12 @@
   width: 100%;
   height: 100%;
   padding: 0 6px;
-  color: var(--lass-ink);
-  font-size: 0.875rem;
-  font-weight: 600;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  text-align: inherit;
   white-space: nowrap;
 }
 
@@ -1242,6 +1262,12 @@
   z-index: 1;
   pointer-events: none;
   overflow: hidden;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  text-align: inherit;
   -webkit-mask-image: linear-gradient(180deg, transparent 0%, #322B28 18%, #322B28 82%, transparent 100%);
   mask-image: linear-gradient(180deg, transparent 0%, #322B28 18%, #322B28 82%, transparent 100%);
   animation: lassOdometerBlur 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
@@ -1252,22 +1278,31 @@
   flex-direction: column;
   width: 100%;
   height: 200%;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  text-align: inherit;
   will-change: transform;
   animation: lassOdometerSlide 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-.lass-odometer-face {
+.lass-odometer-face,
+.odometer-slot {
   flex: 0 0 50%;
   height: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 0 6px;
-  color: var(--lass-ink);
-  font-family: var(--lass-font-mono);
+  color: inherit;
+  font-family: inherit;
   font-variant-numeric: tabular-nums;
-  font-size: 0.84rem;
-  font-weight: 600;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  text-align: inherit;
   white-space: nowrap;
 }
 
@@ -1597,6 +1632,8 @@
 .lass-stage-grid .lass-cell {
   height: 40px;
   padding: 2px 0;
+  font-size: 0.875rem;
+  font-weight: 600;
   border-radius: var(--lass-radius-sm);
 }
 
@@ -1607,7 +1644,11 @@
   border-bottom-left-radius: 0;
 }
 
-.lass-stage-grid .lass-cell.lass-aug-rhs .lass-cell-text {
+.lass-stage-grid .lass-cell.lass-aug-divider .odometer-drum {
+  padding-left: 8px;
+}
+
+.lass-stage-grid .lass-cell.lass-aug-rhs {
   color: var(--lass-accent-deep);
 }
 
@@ -1615,15 +1656,24 @@
   background-color: rgba(231, 242, 254, 0.56);
 }
 
+.lass-stage-grid .lass-cell.lass-cell-diag {
+  background-color: var(--lass-matcha-wash);
+  color: var(--lass-matcha-ink);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1px rgba(86, 158, 116, 0.42);
+}
+
 .lass-stage-grid .lass-cell.lass-cell-culprit {
   background-color: var(--lass-coral-wash);
+  color: var(--lass-coral-ink);
+  font-weight: 700;
   box-shadow: inset 0 1px 0 rgba(217, 107, 112, 0.52), inset 0 -1px 0 rgba(217, 107, 112, 0.52);
   border-radius: 0;
 }
 
 .lass-stage-grid .lass-cell.lass-cell-culprit .lass-cell-text {
-  color: var(--lass-coral-ink);
-  font-weight: 700;
+  color: inherit;
+  font-weight: inherit;
 }
 
 /* Shared Stage Card, Step Headers & Transport Bar */
@@ -2339,4 +2389,427 @@
   font-size: 0.74rem;
   color: var(--lass-ink-muted);
   line-height: 1.35;
+}
+
+/* Lessons 2.3 & 2.4 Determinants Workspace, 3x5 Diagonal Shortcut & Permutation Table */
+.lass-det-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.94fr) minmax(350px, 1.06fr);
+  gap: 16px;
+  align-items: start;
+  min-width: 0;
+}
+
+.lass-det-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 1120px) {
+  .lass-det-grid {
+    grid-template-columns: minmax(0, 0.98fr) minmax(310px, 1.02fr);
+    gap: 14px;
+  }
+}
+
+@media (max-width: 900px) {
+  .lass-det-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.lass-det-method-card.is-stale .lass-det-method-body {
+  opacity: 0.6;
+}
+
+.lass-det-method-body {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  min-width: 0;
+  transition: opacity 180ms var(--lass-ease);
+}
+
+.lass-det-hero-row {
+  background: linear-gradient(180deg, var(--lass-sky-glint) 0%, var(--lass-accent-wash) 100%);
+  border-color: rgba(78, 154, 241, 0.42);
+}
+
+.lass-det-hero-val {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--lass-accent-ink);
+}
+
+/* 3x3 Diagonal Shortcut Extended 3x5 Grid */
+.lass-det-ext-wrap {
+  padding: 12px 10px;
+  border-radius: var(--lass-radius-md);
+  border: 1px solid var(--lass-border);
+  background-color: var(--lass-bg);
+  box-shadow: var(--lass-shadow-inset);
+  min-width: 0;
+}
+
+.lass-det-ext-stage {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.lass-det-ext-headers {
+  display: inline-grid;
+  column-gap: 6px;
+  align-items: center;
+}
+
+.lass-det-col-tag {
+  text-align: center;
+  font-family: var(--lass-font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--lass-ink-muted);
+}
+
+.lass-det-col-tag.is-copied {
+  color: var(--lass-accent-ink);
+}
+
+.lass-det-ext-grid {
+  padding: 4px 2px;
+  background: linear-gradient(180deg, var(--lass-card) 0%, var(--lass-card-sheen) 100%);
+  border-radius: var(--lass-radius-sm);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 1px 3px rgba(50, 43, 40, 0.04);
+}
+
+.lass-det-ext-bars {
+  position: relative;
+  grid-row: 1 / -1;
+  grid-column: 1 / 4;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.lass-det-ext-bars::before,
+.lass-det-ext-bars::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  width: 2px;
+  background-color: var(--lass-ink);
+}
+
+.lass-det-ext-bars::before {
+  left: -2px;
+}
+
+.lass-det-ext-bars::after {
+  right: -3px;
+}
+
+.lass-det-ext-cell.lass-det-ext-sep {
+  border-left: 1.5px dashed var(--lass-border-strong);
+  padding-left: 4px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.lass-det-ext-cell.lass-det-ext-copied {
+  background-color: rgba(231, 242, 254, 0.34);
+  color: var(--lass-ink-secondary);
+}
+
+.lass-det-ext-cell.is-diag-down {
+  background-color: var(--lass-accent-wash);
+  color: var(--lass-accent-ink);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1.5px rgba(78, 154, 241, 0.7);
+}
+
+.lass-det-ext-cell.is-diag-up {
+  background-color: var(--lass-wisteria-wash);
+  color: var(--lass-wisteria-ink);
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1.5px rgba(118, 103, 201, 0.65);
+}
+
+.lass-det-diag-groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .lass-det-diag-groups {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.lass-det-diag-box {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 11px;
+  border-radius: var(--lass-radius-sm);
+  border: 1px solid var(--lass-border);
+  background: linear-gradient(180deg, var(--lass-bg) 0%, var(--lass-paper-well) 100%);
+  min-width: 0;
+}
+
+.lass-det-diag-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.lass-det-diag-title {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--lass-ink);
+}
+
+.lass-det-sign-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px;
+  border-radius: var(--lass-radius-pill);
+  font-family: var(--lass-font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.lass-det-sign-pill.is-plus {
+  background-color: var(--lass-accent-wash);
+  color: var(--lass-accent-ink);
+  border: 1px solid rgba(78, 154, 241, 0.42);
+}
+
+.lass-det-sign-pill.is-minus {
+  background-color: var(--lass-wisteria-wash);
+  color: var(--lass-wisteria-ink);
+  border: 1px solid rgba(118, 103, 201, 0.4);
+}
+
+.lass-det-diag-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.lass-det-diag-row {
+  appearance: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  width: 100%;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--lass-radius-sm);
+  background-color: var(--lass-card);
+  font-family: var(--lass-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.78rem;
+  color: var(--lass-ink);
+  text-align: left;
+  transition: border-color 160ms var(--lass-ease), background-color 160ms var(--lass-ease);
+}
+
+.lass-det-diag-box.is-downward .lass-det-diag-row:hover,
+.lass-det-diag-box.is-downward .lass-det-diag-row:focus-visible {
+  border-color: var(--lass-accent);
+  background-color: var(--lass-sky-glint);
+  outline: none;
+}
+
+.lass-det-diag-box.is-upward .lass-det-diag-row:hover,
+.lass-det-diag-box.is-upward .lass-det-diag-row:focus-visible {
+  border-color: var(--lass-wisteria);
+  background-color: var(--lass-wisteria-wash);
+  outline: none;
+}
+
+.lass-det-diag-idx {
+  font-weight: 700;
+  color: var(--lass-ink-secondary);
+}
+
+.lass-det-diag-expr {
+  flex: 1 1 auto;
+  color: var(--lass-ink-secondary);
+}
+
+.lass-det-diag-prod {
+  font-weight: 700;
+  color: var(--lass-ink);
+}
+
+.lass-det-diag-sum {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--lass-border-strong);
+  font-size: 0.78rem;
+}
+
+.lass-det-diag-sum-label {
+  font-weight: 600;
+  color: var(--lass-ink-secondary);
+}
+
+.lass-det-diag-sum-val {
+  font-family: var(--lass-font-mono);
+  font-weight: 700;
+  color: var(--lass-ink);
+}
+
+.lass-det-formula-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 8px 11px;
+  border-radius: var(--lass-radius-sm);
+  border: 1px solid rgba(78, 154, 241, 0.35);
+  background: linear-gradient(180deg, var(--lass-sky-glint) 0%, var(--lass-accent-wash) 100%);
+  font-family: var(--lass-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--lass-accent-ink);
+}
+
+/* Permutation & Inversion Summary, Tip Banner & Table */
+.lass-det-perm-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.lass-det-stat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px;
+  border-radius: var(--lass-radius-sm);
+  border: 1px solid var(--lass-border);
+  background: linear-gradient(180deg, var(--lass-bg) 0%, var(--lass-paper-well) 100%);
+}
+
+.lass-det-stat-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--lass-ink-secondary);
+}
+
+.lass-det-stat-val {
+  font-family: var(--lass-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--lass-ink);
+}
+
+.lass-det-tip-banner {
+  padding: 7px 11px;
+  border-radius: var(--lass-radius-sm);
+  border: 1px solid rgba(176, 109, 40, 0.32);
+  background-color: var(--lass-stale-wash);
+  color: var(--lass-stale-ink);
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.lass-perm-empty {
+  padding: 14px 12px;
+  border-radius: var(--lass-radius-sm);
+  border: 1px dashed var(--lass-border-strong);
+  background-color: var(--lass-bg);
+  text-align: center;
+  font-family: var(--lass-font-mono);
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--lass-ink-secondary);
+}
+
+.lass-perm-table-wrap {
+  max-height: 310px;
+  overflow: auto;
+  border-radius: var(--lass-radius-sm);
+  border: 1px solid var(--lass-border);
+  background-color: var(--lass-card);
+  min-width: 0;
+}
+
+.lass-perm-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+
+.lass-perm-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 7px 9px;
+  text-align: left;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--lass-ink-secondary);
+  background-color: var(--lass-bg-subtle);
+  border-bottom: 1px solid var(--lass-border-strong);
+  white-space: nowrap;
+}
+
+.lass-perm-table tbody td {
+  padding: 6px 9px;
+  border-bottom: 1px dashed var(--lass-border);
+  color: var(--lass-ink);
+  vertical-align: middle;
+}
+
+.lass-perm-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.lass-perm-code,
+.lass-perm-pairs,
+.lass-perm-num,
+.lass-perm-prod {
+  font-family: var(--lass-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.lass-perm-code {
+  font-weight: 700;
+  color: var(--lass-accent-ink);
+  letter-spacing: 0.04em;
+}
+
+.lass-perm-pairs {
+  font-size: 0.75rem;
+  color: var(--lass-ink-secondary);
+}
+
+.lass-perm-num {
+  text-align: center;
+}
+
+.lass-perm-prod {
+  font-weight: 700;
+  text-align: right;
+  white-space: nowrap;
 }

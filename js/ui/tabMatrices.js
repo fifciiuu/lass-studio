@@ -15,7 +15,7 @@
     { id: "matrices", tabId: "matrices", feature: null, label: "Matrices", squareOnly: false },
     { id: "gaussJordan", tabId: "gaussJordan", feature: null, label: "Gauss-Jordan", squareOnly: false },
     { id: "invert", tabId: "gaussJordan", feature: "gaussJordan.inverse", label: "Invert", squareOnly: true },
-    { id: "determinants", tabId: "determinants", feature: null, label: "Determinant", squareOnly: true }
+    { id: "determinant", tabId: "determinants", feature: null, label: "Determinant", squareOnly: true }
   ]);
 
   /** @type {Record<string, any>} */

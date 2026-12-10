@@ -204,7 +204,8 @@
         const drumEl = document.createElement("div"), trackEl = document.createElement("div");
         const f1 = document.createElement("div"), f2 = document.createElement("div");
         drumEl.className = "lass-odometer-drum odometer-drum"; drumEl.setAttribute("aria-hidden", "true");
-        trackEl.className = "lass-odometer-track"; f1.className = f2.className = "lass-odometer-face";
+        trackEl.className = "lass-odometer-track";
+        f1.className = f2.className = "lass-odometer-face odometer-slot";
         f1.textContent = prevVal; f2.textContent = nextVal;
         trackEl.append(f1, f2); drumEl.appendChild(trackEl);
         drumEl.addEventListener("animationend", (e) => {
@@ -251,18 +252,25 @@
         if (!st.cells[r][c] || !tracks.includes(isRow ? r : c)) continue;
         const node = ensureContentNode(st.cells[r][c]);
         if (node instanceof HTMLInputElement) lockInput(node);
-        node.style.transition = `opacity ${SWAP_OUT_MS}ms ease-out`;
+        node.style.transition = "none";
+        node.style.opacity = "1";
         affected.push({ r, c, node });
       }
     }
     void gridEl.offsetWidth;
-    for (let i = 0; i < affected.length; i++) affected[i].node.style.opacity = "0";
     let done = false;
+    let swapped = false;
+    /** @type {number | null} */
+    let startRafId = null;
+    /** @type {number | null} */
+    let swapRafId = null;
     /** @type {Array<ReturnType<typeof setTimeout>>} */
     const timers = [];
     const finalize = (/** @type {boolean} */ notify) => {
       if (done) return;
       done = true;
+      if (startRafId !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(startRafId);
+      if (swapRafId !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(swapRafId);
       for (let i = 0; i < timers.length; i++) clearTimeout(timers[i]);
       activeRecords.delete(record);
       for (let i = 0; i < halos.length; i++) halos[i].remove();
@@ -273,22 +281,41 @@
     const record = { token, gridEl, abort: () => finalize(false) };
     activeRecords.add(record);
 
-    timers.push(
-      setTimeout(() => {
+    const performSwapAndFadeIn = () => {
+      if (done || swapped || token <= cancelWatermark || gridTokens.get(gridEl) !== token) return;
+      swapped = true;
+      for (let i = 0; i < affected.length; i++) {
+        const it = affected[i], v = String(config.nextValues[it.r][it.c]);
+        it.node.style.transition = "none";
+        it.node.style.opacity = "0";
+        if (it.node instanceof HTMLInputElement) it.node.value = v; else it.node.textContent = v;
+      }
+      void gridEl.offsetWidth;
+      const beginFadeIn = () => {
         if (done || token <= cancelWatermark || gridTokens.get(gridEl) !== token) return;
-        for (let i = 0; i < affected.length; i++) {
-          const it = affected[i], v = String(config.nextValues[it.r][it.c]);
-          if (it.node instanceof HTMLInputElement) it.node.value = v; else it.node.textContent = v;
-        }
-        void gridEl.offsetWidth;
         for (let i = 0; i < affected.length; i++) {
           affected[i].node.style.transition = `opacity ${SWAP_IN_MS}ms ${EASE_OUT}`;
           affected[i].node.style.opacity = "1";
         }
-      }, SWAP_OUT_MS),
-      setTimeout(() => finalize(true), SWAP_TOTAL_MS),
-      setTimeout(() => finalize(true), FALLBACK_MS)
-    );
+        timers.push(setTimeout(() => finalize(true), SWAP_IN_MS + 16));
+      };
+      if (typeof requestAnimationFrame === "function") swapRafId = requestAnimationFrame(beginFadeIn);
+      else beginFadeIn();
+    };
+
+    const beginFadeOut = () => {
+      if (done || token <= cancelWatermark || gridTokens.get(gridEl) !== token) return;
+      for (let i = 0; i < affected.length; i++) {
+        affected[i].node.style.transition = `opacity ${SWAP_OUT_MS}ms ease-out`;
+      }
+      void gridEl.offsetWidth;
+      for (let i = 0; i < affected.length; i++) affected[i].node.style.opacity = "0";
+      timers.push(setTimeout(performSwapAndFadeIn, SWAP_OUT_MS));
+    };
+
+    if (typeof requestAnimationFrame === "function") startRafId = requestAnimationFrame(beginFadeOut);
+    else beginFadeOut();
+    timers.push(setTimeout(() => finalize(true), Math.max(FALLBACK_MS, SWAP_TOTAL_MS + 180)));
   }
 
   const api = Object.freeze({

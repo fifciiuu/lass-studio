@@ -254,7 +254,7 @@
     if (main.hasTab("gaussJordan") && main.hasFeature("gaussJordan.inverse")) {
       targets.push({ id: "invert", label: "Invert", enabled: isSq });
     }
-    if (main.hasTab("determinants")) targets.push({ id: "determinants", label: "Determinant", enabled: isSq });
+    if (main.hasTab("determinants")) targets.push({ id: "determinant", label: "Determinant", enabled: isSq });
     if (targets.length === 0) { st.sendBarEl.hidden = true; return; }
 
     st.lastExportMatrix = exportMatrix;

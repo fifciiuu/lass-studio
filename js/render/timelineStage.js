@@ -148,6 +148,8 @@
     let hasReachedFinal = false;
     let isStale = false;
     let playToken = 0;
+    /** @type {"play" | "pause" | null} */
+    let lastPlayIconKind = null;
     /** @type {ReturnType<typeof setTimeout> | null} */
     let dwellTimer = null;
     /** @type {number[]} */
@@ -280,7 +282,11 @@
     }
 
     function updatePlayButtonIcon() {
-      playBtn.replaceChildren(createTransportIcon(isAutoPlaying ? "pause" : "play"));
+      const nextKind = isAutoPlaying ? "pause" : "play";
+      if (lastPlayIconKind !== nextKind) {
+        lastPlayIconKind = nextKind;
+        playBtn.replaceChildren(createTransportIcon(nextKind));
+      }
       playBtn.setAttribute("aria-label", isAutoPlaying ? "Pause playback" : "Play steps");
       playBtn.classList.toggle("is-playing", isAutoPlaying);
     }
@@ -358,12 +364,18 @@
       if (!step) return;
       const renderer = getRenderer();
       if (!renderer) return;
+      const isDetResultDiag = bracket === "det" &&
+        step.opType === "RESULT" &&
+        (!step.culpritCols || step.culpritCols.length === 0) &&
+        (!step.culpritRows || step.culpritRows.length === 0);
       const built = renderer.renderMatrix(step.matrix, {
         bracket,
         splitCol: step.splitCol,
         factor: step.factor,
         culpritRows: step.culpritRows,
         culpritCols: step.culpritCols,
+        culpritColsFromDiag: bracket === "det",
+        highlightDiagonal: isDetResultDiag,
         highlightChanged: false,
         colChars: globalColChars
       });
@@ -395,12 +407,18 @@
 
         const scroll = document.createElement("div");
         scroll.className = "lass-matrix-scroll";
+        const isDetResultDiag = bracket === "det" &&
+          step.opType === "RESULT" &&
+          (!step.culpritCols || step.culpritCols.length === 0) &&
+          (!step.culpritRows || step.culpritRows.length === 0);
         const built = renderer.renderMatrix(step.matrix, {
           bracket,
           splitCol: step.splitCol,
           factor: step.factor,
           culpritRows: step.culpritRows,
           culpritCols: step.culpritCols,
+          culpritColsFromDiag: bracket === "det",
+          highlightDiagonal: isDetResultDiag,
           changedRows: step.changedRows,
           changedCols: step.changedCols,
           highlightChanged: i > 0 && step.opType !== "RESULT",
@@ -483,9 +501,15 @@
         if (optsRun.token !== undefined && optsRun.token !== playToken) return;
         isAnimating = false;
         if (renderer && liveGridEl) {
+          const isDetResultDiag = bracket === "det" &&
+            nextStep.opType === "RESULT" &&
+            (!nextStep.culpritCols || nextStep.culpritCols.length === 0) &&
+            (!nextStep.culpritRows || nextStep.culpritRows.length === 0);
           renderer.applyCellHighlights(liveGridEl, {
             culpritRows: nextStep.culpritRows,
             culpritCols: nextStep.culpritCols,
+            culpritColsFromDiag: bracket === "det",
+            highlightDiagonal: isDetResultDiag,
             highlightChanged: false
           });
         }
@@ -509,9 +533,14 @@
         return;
       }
 
-      // Clear culprit highlight before animated transition
+      // Clear stale culprit and diagonal highlights before animated transition
       if (renderer && liveGridEl) {
-        renderer.applyCellHighlights(liveGridEl, { culpritRows: [], culpritCols: [], highlightChanged: false });
+        renderer.applyCellHighlights(liveGridEl, {
+          culpritRows: [],
+          culpritCols: [],
+          highlightDiagonal: false,
+          highlightChanged: false
+        });
       }
 
       isAnimating = true;
@@ -543,6 +572,17 @@
     }
 
     /**
+     * Unified single-step forward transition shared identically by manual Next and Play autoplay
+     * so Step 0 -> Step 1 SWAP / COL_SWAP transitions follow the exact same fadeSwap path.
+     * @param {number} token
+     * @param {() => void} [onComplete]
+     */
+    function stepForward(token, onComplete) {
+      if (currentStepIndex >= steps.length - 1) return;
+      transitionTo(currentStepIndex + 1, { token, onComplete });
+    }
+
+    /**
      * Chained setTimeout autoplay loop guarded strictly by playToken (never setInterval).
      * Waits 900ms dwell AFTER the 520ms odometer spin or 400ms fade swap settles.
      * @param {number} token
@@ -556,21 +596,18 @@
         notifyStepChange();
         return;
       }
-      transitionTo(currentStepIndex + 1, {
-        token,
-        onComplete: () => {
-          if (token !== playToken || !isAutoPlaying) return;
-          if (currentStepIndex >= steps.length - 1) {
-            isAutoPlaying = false;
-            syncControls();
-            notifyStepChange();
-            return;
-          }
-          dwellTimer = setTimeout(() => {
-            dwellTimer = null;
-            runAutoStep(token);
-          }, DWELL_MS);
+      stepForward(token, () => {
+        if (token !== playToken || !isAutoPlaying) return;
+        if (currentStepIndex >= steps.length - 1) {
+          isAutoPlaying = false;
+          syncControls();
+          notifyStepChange();
+          return;
         }
+        dwellTimer = setTimeout(() => {
+          dwellTimer = null;
+          runAutoStep(token);
+        }, DWELL_MS);
       });
     }
 
@@ -660,7 +697,7 @@
     nextBtn.addEventListener("click", () => {
       if (isAnimating || isAutoPlaying || currentStepIndex >= steps.length - 1) return;
       const token = ++playToken;
-      transitionTo(currentStepIndex + 1, { token });
+      stepForward(token);
     });
 
     playBtn.addEventListener("click", () => {
@@ -671,7 +708,6 @@
       if (isAnimating || steps.length <= 1 || currentStepIndex >= steps.length - 1) return;
       isAutoPlaying = true;
       const token = ++playToken;
-      syncControls();
       runAutoStep(token);
     });
 
