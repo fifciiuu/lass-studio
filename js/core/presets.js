@@ -2,7 +2,7 @@
 /**
  * LASS Studio — Immutable Cycling Presets Registry (js/core/presets.js)
  * Curated core, L1.1 vectors, L1.2 innerProduct, L1.3 matrices, L2.1 gaussJordan, L2.2 inversion,
- * and L2.3/2.4 determinants presets with recursive deepFreeze/deepClone (zero JSON.stringify).
+ * L2.3/2.4 determinants, and Applications presets with recursive deepFreeze/deepClone (zero JSON.stringify).
  */
 (function (root) {
   "use strict";
@@ -408,6 +408,63 @@
           ["0", "0", "4"],
           ["0", "0", "5"]
         ]
+      }
+    ],
+    applications: [
+      {
+        id: "app-1",
+        title: "Steady Saver",
+        P_0: "5000",
+        rPct: "6",
+        D: "1200",
+        Delta: "0",
+        N: "10",
+        overrides: {},
+        compareSimple: true
+      },
+      {
+        id: "app-2",
+        title: "Step-Up Saver",
+        P_0: "2000",
+        rPct: "7.5",
+        D: "1000",
+        Delta: "250",
+        N: "15",
+        overrides: {},
+        compareSimple: true
+      },
+      {
+        id: "app-3",
+        title: "Gap-Year Plateau",
+        P_0: "8000",
+        rPct: "5",
+        D: "1500",
+        Delta: "200",
+        N: "12",
+        overrides: { "5": "0", "6": "0" },
+        compareSimple: false
+      },
+      {
+        id: "app-4",
+        title: "Milestone Spike",
+        P_0: "10000",
+        rPct: "8",
+        D: "2000",
+        Delta: "500",
+        N: "20",
+        overrides: { "5": "10000", "10": "18000", "15": "25000" },
+        compareSimple: true
+      },
+      {
+        id: "app-5",
+        title: "Long Horizon",
+        P_0: "15000",
+        rPct: "7",
+        D: "3000",
+        Delta: "300",
+        N: "40",
+        overrides: { "10": "12000", "25": "0" },
+        compareSimple: true
       }
     ]
   });
