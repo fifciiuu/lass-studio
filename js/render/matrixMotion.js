@@ -7,9 +7,9 @@
   "use strict";
 
   const SPIN_MS = 520, SWAP_OUT_MS = 160, SWAP_IN_MS = 240, SWAP_TOTAL_MS = 400, FALLBACK_MS = 600;
-  const WAVE_STEP_MS = 25, WAVE_COMMIT_MS = 110, WAVE_TOTAL_MS = 280, WAVE_COOLDOWN_MS = 180;
+  const WAVE_STEP_MS = 25, WAVE_COMMIT_MS = 110, WAVE_TOTAL_MS = 280, WAVE_COOLDOWN_MS = 140;
 
-  let motionToken = 0, cancelWatermark = 0;
+  let motionToken = 0, cancelWatermark = 0, lastWaveSfxAt = -Infinity;
   /** @type {WeakMap<HTMLElement, number>} */
   const gridTokens = new WeakMap();
   /** @type {WeakMap<HTMLElement, number[]>} */
@@ -403,13 +403,11 @@
   }
 
   /**
-   * Check whether an in-flight waveClear on gridEl is within the spam-safe cooldown window (~180ms).
+   * Check whether a waveClear is currently in-flight on gridEl.
    * @param {HTMLElement} gridEl
    * @returns {boolean}
    */
-  function isWithinWaveCooldown(gridEl) {
-    const startedAt = gridWaveStartAt.get(gridEl);
-    if (startedAt === undefined || Date.now() - startedAt >= WAVE_COOLDOWN_MS) return false;
+  function hasActiveWave(gridEl) {
     for (const rec of activeRecords) {
       if (rec.gridEl === gridEl && rec.kind === "wave") return true;
     }
@@ -417,8 +415,29 @@
   }
 
   /**
+   * Check whether an in-flight waveClear on gridEl is within the audio throttle window (~140ms).
+   * Note: NEVER blocks the visual wave — only throttles sfx.clear().
+   * @param {HTMLElement} gridEl
+   * @returns {boolean}
+   */
+  function isWithinWaveCooldown(gridEl) {
+    const startedAt = gridWaveStartAt.get(gridEl);
+    if (startedAt === undefined || Date.now() - startedAt >= WAVE_COOLDOWN_MS) return false;
+    return hasActiveWave(gridEl);
+  }
+
+  function playClearSfxThrottled() {
+    const now = Date.now();
+    if (now - lastWaveSfxAt < WAVE_COOLDOWN_MS) return;
+    lastWaveSfxAt = now;
+    if (root.LASS && root.LASS.sfx && typeof root.LASS.sfx.clear === "function") root.LASS.sfx.clear();
+  }
+
+  /**
    * Full-grid Blueberry diagonal wave clear (25ms * (r + c) stagger across ALL cells, including zeros).
-   * Works on both .lass-cell matrix grids (matrixInput) and flexible input grids (tabVectors, tabApplications).
+   * First/normal Clear commits each cell at its wave peak (delay + 110ms).
+   * Spam Clear (while a wave is active) commits all cells to "0" synchronously, strips stale classes,
+   * forces reflow, and restarts the diagonal wave from (0, 0) with only sfx.clear() throttled (~140ms).
    * @param {HTMLElement} gridEl
    * @param {string[][]} nextValues
    * @param {{ shrinkAfterSpin?: boolean, instant?: boolean, minColChars?: number[], silentSfx?: boolean, targets?: Array<{ el: HTMLInputElement, r: number, c: number, nextVal: string }>, onSettled?: () => void }} [options]
@@ -426,7 +445,7 @@
   function waveClear(gridEl, nextValues, options) {
     if (!gridEl) return;
     const opts = options || {};
-    if (!opts.instant && isWithinWaveCooldown(gridEl)) return;
+    const isSpamRestart = !opts.instant && hasActiveWave(gridEl);
     const hasMatrixCells = typeof gridEl.querySelectorAll === "function" && gridEl.querySelectorAll(".lass-cell").length > 0;
 
     if (hasMatrixCells && Array.isArray(nextValues) && nextValues.length > 0) {
@@ -438,9 +457,13 @@
           const cell = st.cells[r][c];
           if (!cell) continue;
           const nextVal = String(nextValues[r][c]).trim();
+          cell.classList.remove("is-clearing");
+          cell.style.removeProperty("--lass-clear-delay");
           waveCells.push({ r, c, cell, nextVal });
         }
       }
+      if (isSpamRestart) commitAllCells(st.cells, nextValues);
+
       if (opts.instant || prefersReducedMotion() || typeof document === "undefined" || waveCells.length === 0) {
         commitAllCells(st.cells, nextValues);
         applyColWidths(gridEl, st.settledChars);
@@ -476,7 +499,12 @@
       const beginWave = () => {
         startRafId = null;
         if (done || token <= cancelWatermark || gridTokens.get(gridEl) !== token) return;
-        if (!opts.silentSfx && root.LASS && root.LASS.sfx && typeof root.LASS.sfx.clear === "function") root.LASS.sfx.clear();
+        for (let i = 0; i < waveCells.length; i++) {
+          waveCells[i].cell.classList.remove("is-clearing");
+          waveCells[i].cell.style.removeProperty("--lass-clear-delay");
+        }
+        if (typeof gridEl.offsetWidth === "number") void gridEl.offsetWidth;
+        if (!opts.silentSfx) playClearSfxThrottled();
         let maxDelay = 0;
         for (let i = 0; i < waveCells.length; i++) {
           const item = waveCells[i];
@@ -486,12 +514,14 @@
           if (input) lockInput(input);
           item.cell.style.setProperty("--lass-clear-delay", `${delay}ms`);
           item.cell.classList.add("is-clearing");
-          timers.push(setTimeout(() => {
-            if (done || token <= cancelWatermark || gridTokens.get(gridEl) !== token) return;
-            if (input) input.value = item.nextVal;
-            else ensureContentNode(item.cell).textContent = item.nextVal;
-            item.cell.dataset.value = item.nextVal;
-          }, delay + WAVE_COMMIT_MS));
+          if (!isSpamRestart) {
+            timers.push(setTimeout(() => {
+              if (done || token <= cancelWatermark || gridTokens.get(gridEl) !== token) return;
+              if (input) input.value = item.nextVal;
+              else ensureContentNode(item.cell).textContent = item.nextVal;
+              item.cell.dataset.value = item.nextVal;
+            }, delay + WAVE_COMMIT_MS));
+          }
         }
         timers.push(setTimeout(() => finalize(true), maxDelay + WAVE_TOTAL_MS));
       };
@@ -532,6 +562,12 @@
       }
     };
 
+    for (let i = 0; i < items.length; i++) {
+      items[i].el.classList.remove("is-clearing");
+      items[i].el.style.removeProperty("--lass-clear-delay");
+    }
+    if (isSpamRestart) commitFlexible();
+
     if (opts.instant || prefersReducedMotion() || typeof document === "undefined" || items.length === 0) {
       commitFlexible();
       if (typeof opts.onSettled === "function") opts.onSettled();
@@ -564,7 +600,12 @@
     const beginWave = () => {
       startRafId = null;
       if (done || token <= cancelWatermark || gridTokens.get(gridEl) !== token) return;
-      if (!opts.silentSfx && root.LASS && root.LASS.sfx && typeof root.LASS.sfx.clear === "function") root.LASS.sfx.clear();
+      for (let i = 0; i < items.length; i++) {
+        items[i].el.classList.remove("is-clearing");
+        items[i].el.style.removeProperty("--lass-clear-delay");
+      }
+      if (typeof gridEl.offsetWidth === "number") void gridEl.offsetWidth;
+      if (!opts.silentSfx) playClearSfxThrottled();
       let maxDelay = 0;
       for (let i = 0; i < items.length; i++) {
         const item = items[i];
@@ -573,10 +614,12 @@
         lockInput(item.el);
         item.el.style.setProperty("--lass-clear-delay", `${delay}ms`);
         item.el.classList.add("is-clearing");
-        timers.push(setTimeout(() => {
-          if (done || token <= cancelWatermark || gridTokens.get(gridEl) !== token) return;
-          item.el.value = item.nextVal;
-        }, delay + WAVE_COMMIT_MS));
+        if (!isSpamRestart) {
+          timers.push(setTimeout(() => {
+            if (done || token <= cancelWatermark || gridTokens.get(gridEl) !== token) return;
+            item.el.value = item.nextVal;
+          }, delay + WAVE_COMMIT_MS));
+        }
       }
       timers.push(setTimeout(() => finalize(true), maxDelay + WAVE_TOTAL_MS));
     };

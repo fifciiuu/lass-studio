@@ -30,7 +30,7 @@
 
   /**
    * Build a pure inline SVG icon element (zero text inside, aria-hidden="true").
-   * @param {"prev" | "play" | "pause" | "replay" | "next" | "skip"} kind
+   * @param {"skipStart" | "prev" | "play" | "pause" | "replay" | "next" | "skip"} kind
    * @returns {SVGSVGElement}
    */
   function createTransportIcon(kind) {
@@ -59,7 +59,9 @@
       svg.appendChild(p);
     };
 
-    if (kind === "prev") {
+    if (kind === "skipStart") {
+      addPath("M3.75 3.5V12.5M12 3.5L7.25 8L12 12.5", false);
+    } else if (kind === "prev") {
       addPath("M10.25 3.5L5.75 8L10.25 12.5", false);
     } else if (kind === "next") {
       addPath("M5.75 3.5L10.25 8L5.75 12.5", false);
@@ -70,14 +72,14 @@
     } else if (kind === "replay") {
       addPath("M12.5 8A4.5 4.5 0 1 1 11.18 4.82M12.5 3.25V5.75H10", false);
     } else if (kind === "skip") {
-      addPath("M3.5 3.75L8.25 8L3.5 12.25M8.25 3.75L12.5 8L8.25 12.25M13 3.75V12.25", false);
+      addPath("M4 3.5L8.75 8L4 12.5M12.25 3.5V12.5", false);
     }
     return svg;
   }
 
   /**
    * Build an SVG-only transport button with aria-label (strictly zero text, zero title attribute).
-   * @param {"prev" | "play" | "pause" | "replay" | "next" | "skip"} iconKind
+   * @param {"skipStart" | "prev" | "play" | "pause" | "replay" | "next" | "skip"} iconKind
    * @param {string} ariaLabel
    * @param {string} extraClass
    * @returns {HTMLButtonElement}
@@ -253,19 +255,24 @@
     const noteEl = document.createElement("div");
     noteEl.className = "lass-stage-note";
 
-    // Transport Controls (Tier 1 centered SVG buttons + Tier 2 slider & right-aligned Skip SVG)
+    // Transport Controls (Tier 1 Centered 5-Button SVG Row + Tier 2 Counter & Full-Width Scrubber)
     const transportEl = document.createElement("div");
     transportEl.className = "lass-transport";
 
     const tier1El = document.createElement("div");
     tier1El.className = "lass-transport-tier1";
-    const prevBtn = createIconButton("prev", "Previous step", "lass-transport-step");
+    const skipStartBtn = createIconButton("skipStart", "Skip to initial step", "lass-transport-skip lass-transport-skip-start");
+    const prevBtn = createIconButton("prev", "Previous step", "lass-transport-step lass-transport-prev");
     const playBtn = createIconButton("play", "Play steps", "lass-transport-play");
-    const nextBtn = createIconButton("next", "Next step", "lass-transport-step");
-    tier1El.append(prevBtn, playBtn, nextBtn);
+    const nextBtn = createIconButton("next", "Next step", "lass-transport-step lass-transport-next");
+    const skipBtn = createIconButton("skip", "Skip to final step", "lass-transport-skip lass-transport-skip-end");
+    tier1El.append(skipStartBtn, prevBtn, playBtn, nextBtn, skipBtn);
 
     const tier2El = document.createElement("div");
     tier2El.className = "lass-transport-tier2";
+    const counterEl = document.createElement("span");
+    counterEl.className = "lass-transport-counter";
+    counterEl.textContent = "Step 0 / 0";
     const sliderEl = document.createElement("input");
     sliderEl.type = "range";
     sliderEl.className = "lass-stage-slider";
@@ -275,8 +282,7 @@
     sliderEl.value = "0";
     sliderEl.disabled = true;
     sliderEl.setAttribute("aria-label", "Timeline step position");
-    const skipBtn = createIconButton("skip", "Skip to final step", "lass-transport-skip");
-    tier2El.append(sliderEl, skipBtn);
+    tier2El.append(counterEl, sliderEl);
 
     transportEl.append(tier1El, tier2El);
     stagePaneEl.append(stepHeadSlot, viewportEl, noteEl, transportEl);
@@ -367,6 +373,7 @@
     function syncControls() {
       const total = steps.length;
       updatePlayButtonIcon();
+      counterEl.textContent = total > 0 ? `Step ${currentStepIndex} / ${total - 1}` : "Step 0 / 0";
 
       if (total <= 1) {
         sliderEl.min = "0";
@@ -374,6 +381,7 @@
         sliderEl.step = "1";
         sliderEl.value = "0";
         sliderEl.disabled = true;
+        skipStartBtn.disabled = true;
         prevBtn.disabled = true;
         playBtn.disabled = true;
         nextBtn.disabled = true;
@@ -391,6 +399,7 @@
       sliderEl.value = String(currentStepIndex);
       sliderEl.disabled = false;
 
+      skipStartBtn.disabled = locked || atStart;
       prevBtn.disabled = locked || atStart;
       nextBtn.disabled = locked || atEnd;
       skipBtn.disabled = locked || atEnd;
@@ -536,7 +545,7 @@
       isAutoPlaying = false;
       isAnimating = false;
       const motion = getMotion();
-      if (motion && typeof motion.cancel === "function") motion.cancel(liveGridEl || undefined);
+      if (liveGridEl && motion && typeof motion.cancel === "function") motion.cancel(liveGridEl);
       syncControls();
     }
 
@@ -781,6 +790,16 @@
       }
     });
 
+    skipStartBtn.addEventListener("click", () => {
+      if (isAnimating || isAutoPlaying || steps.length <= 1 || currentStepIndex <= 0) return;
+      const sfx = getSfx();
+      if (sfx && typeof sfx.tick === "function") sfx.tick();
+      hasReachedFinal = false;
+      const token = ++playToken;
+      transitionTo(0, { token, forceSpin: true });
+      notifyDockDim();
+    });
+
     prevBtn.addEventListener("click", () => {
       if (isAnimating || isAutoPlaying || currentStepIndex <= 0) return;
       const sfx = getSfx();
@@ -880,6 +899,7 @@
     const instance = {
       root: cardEl,
       sliderEl,
+      skipStartBtn,
       prevBtn,
       playBtn,
       nextBtn,

@@ -20,8 +20,8 @@
   const st = {
     initialized: false, mode: "system", activeModes: [], auditTarget: "rref", inverseMethod: "gaussJordan",
     useInverseB: false, edited: false, presetIndex: { system: 0, audit: 4, homogeneous: 4, inverse: 0, factor: 0 },
-    lastExportMatrix: [], matrixA: null, controlRail: null, stageCtrl: null, bInputs: [],
-    bWrapEl: null, bBracketEl: null, editorsColEl: null, auditPanelEl: null, auditControlsEl: null, inverseControlsEl: null,
+    lastExportMatrix: [], matrixA: null, controlRail: null, stageCtrl: null, bInputs: [], pendingBValues: null,
+    inputCardEl: null, bWrapEl: null, bBracketEl: null, editorsColEl: null, auditPanelEl: null, auditControlsEl: null, inverseControlsEl: null,
     inverseBWrapEl: null, inverseBCheckEl: null, singularityBadgeSlotEl: null, auditBadgeHostEl: null,
     auditClassEl: null, dockCardEl: null, dockStaleEl: null, dockBodyEl: null, sendBarEl: null,
     modePills: {}, formPills: {}, invMethodPills: {}
@@ -91,6 +91,13 @@
     node.classList.add(cls);
   }
 
+  /** Glide element height cleanly via LASS.main.animateHeight. @param {HTMLElement | null} node @param {() => void} fn */
+  function glide(node, fn) {
+    const main = L().main;
+    if (main && typeof main.animateHeight === "function") main.animateHeight(node, fn);
+    else fn();
+  }
+
   /** Build a WAI-ARIA tablist pill bar with Arrow/Home/End keyboard navigation. @param {readonly { id: string, label: string }[]} defs @param {string} ariaLabel @param {() => string} getActive @param {(id: string) => void} onSelect @param {Record<string, HTMLButtonElement>} storeMap @param {boolean} [compact] */
   function buildPillBar(defs, ariaLabel, getActive, onSelect, storeMap, compact) {
     const bar = /** @type {HTMLDivElement} */ (el("div", compact ? "lass-pill-bar lass-pill-bar-compact" : "lass-pill-bar"));
@@ -130,14 +137,18 @@
   function setStale(stale) {
     if (st.stageCtrl) st.stageCtrl.setStale(stale);
     if (st.dockCardEl) st.dockCardEl.classList.toggle("is-stale", stale);
-    if (st.dockStaleEl) st.dockStaleEl.hidden = !stale;
+    if (st.dockStaleEl) {
+      const nextHidden = !stale;
+      if (st.dockStaleEl.hidden !== nextHidden) glide(st.dockCardEl, () => { st.dockStaleEl.hidden = nextHidden; });
+    }
   }
-  function pulseAnswerDock() {
+  /** @param {boolean} [wasEmpty] */
+  function pulseAnswerDock(wasEmpty) {
     if (!st.dockCardEl) return;
     st.dockCardEl.classList.remove("lass-solve-pulse");
     void st.dockCardEl.offsetWidth;
     st.dockCardEl.classList.add("lass-solve-pulse");
-    triggerEnter(st.dockBodyEl, "lass-result-enter");
+    if (wasEmpty) triggerEnter(st.dockBodyEl, "lass-result-enter");
   }
   function hideSingularityBadge() {
     if (!st.singularityBadgeSlotEl) return;
@@ -176,22 +187,28 @@
     }
   }
 
-  /** @param {number} count @param {string[]} [seedValues] */
+  /** In-place patch Vector b inputs so surviving entries stay mounted without blinking. @param {number} count @param {string[]} [seedValues] */
   function syncVectorB(count, seedValues) {
     if (!st.bBracketEl) return;
-    const prevVals = st.bInputs.map((/** @type {HTMLInputElement} */ inp) => inp.value.trim() || "0");
-    st.bBracketEl.replaceChildren();
-    st.bInputs = [];
+    st.pendingBValues = null;
+    while (st.bInputs.length > count) {
+      const removed = st.bInputs.pop();
+      if (removed) removed.remove();
+    }
     for (let r = 0; r < count; r++) {
-      const inp = /** @type {HTMLInputElement} */ (el("input", "lass-cell-input"));
-      inp.type = "text"; inp.inputMode = "text"; inp.autocomplete = "off"; inp.spellcheck = false;
-      inp.dataset.row = String(r);
-      inp.setAttribute("aria-label", `Constant vector b entry ${r + 1}`);
-      inp.value = seedValues && seedValues[r] !== undefined
-        ? String(seedValues[r])
-        : (r < prevVals.length ? prevVals[r] : "0");
-      st.bBracketEl.appendChild(inp);
-      st.bInputs.push(inp);
+      if (r < st.bInputs.length) {
+        const inp = st.bInputs[r];
+        inp.dataset.row = String(r);
+        if (seedValues && seedValues[r] !== undefined) inp.value = String(seedValues[r]);
+      } else {
+        const inp = /** @type {HTMLInputElement} */ (el("input", "lass-cell-input"));
+        inp.type = "text"; inp.inputMode = "text"; inp.autocomplete = "off"; inp.spellcheck = false;
+        inp.dataset.row = String(r);
+        inp.setAttribute("aria-label", `Constant vector b entry ${r + 1}`);
+        inp.value = seedValues && seedValues[r] !== undefined ? String(seedValues[r]) : "0";
+        st.bBracketEl.appendChild(inp);
+        st.bInputs.push(inp);
+      }
     }
   }
 
@@ -201,8 +218,10 @@
     /** @type {any[]} */ const out = [];
     let firstError = null, firstInput = null, firstRow = 1;
     for (let r = 0; r < st.bInputs.length; r++) {
-      const inp = st.bInputs[r], raw = inp.value.trim();
-      inp.value = raw;
+      const inp = st.bInputs[r];
+      const usePending = Boolean(st.pendingBValues && st.pendingBValues[r] !== undefined);
+      const raw = usePending ? String(st.pendingBValues[r]).trim() : inp.value.trim();
+      if (!usePending) inp.value = raw;
       try { out.push(parser.parse(raw)); inp.classList.remove("lass-cell-error"); }
       catch (err) {
         inp.classList.add("lass-cell-error");
@@ -218,18 +237,20 @@
   function renderLiveAuditBadges(parsedMatrix) {
     if (!st.auditBadgeHostEl || !st.auditClassEl) return;
     const { gaussJordan: gj, stepRenderer: renderer } = L();
-    st.auditBadgeHostEl.replaceChildren();
-    st.auditClassEl.replaceChildren();
-    if (!parsedMatrix || !gj || typeof gj.auditREF_RREF !== "function") {
-      st.auditClassEl.appendChild(badge("neutral", "Awaiting valid entries"));
-      return;
-    }
-    const audit = gj.auditREF_RREF(parsedMatrix);
-    const label = audit.isRREF ? "Reduced Row Echelon Form" : (audit.isREF ? "Row Echelon Form" : "Not in Echelon Form");
-    st.auditClassEl.appendChild(badge(audit.isRREF ? "matcha" : (audit.isREF ? "neutral" : "coral"), label));
-    if (renderer && typeof renderer.renderAuditCards === "function") {
-      st.auditBadgeHostEl.appendChild(renderer.renderAuditCards(audit));
-    }
+    glide(st.auditPanelEl, () => {
+      st.auditBadgeHostEl.replaceChildren();
+      st.auditClassEl.replaceChildren();
+      if (!parsedMatrix || !gj || typeof gj.auditREF_RREF !== "function") {
+        st.auditClassEl.appendChild(badge("neutral", "Awaiting valid entries"));
+        return;
+      }
+      const audit = gj.auditREF_RREF(parsedMatrix);
+      const label = audit.isRREF ? "Reduced Row Echelon Form" : (audit.isREF ? "Row Echelon Form" : "Not in Echelon Form");
+      st.auditClassEl.appendChild(badge(audit.isRREF ? "matcha" : (audit.isREF ? "neutral" : "coral"), label));
+      if (renderer && typeof renderer.renderAuditCards === "function") {
+        st.auditBadgeHostEl.appendChild(renderer.renderAuditCards(audit));
+      }
+    });
   }
 
   function refreshLiveAuditIfValid() {
@@ -534,35 +555,51 @@
       return;
     }
 
-    clearToast(); setStale(false); updateSingularityBadge(parsedA.matrix);
+    clearToast(); updateSingularityBadge(parsedA.matrix);
+    const dockWasEmpty = !st.dockBodyEl || st.dockBodyEl.childElementCount === 0;
 
     try {
       if (st.mode === "system") {
         const solution = gaussJordan.solveLinearSystem(parsedA.matrix, parsedB.values);
-        setStageSteps(solution.steps); renderSystemResult(solution);
+        setStageSteps(solution.steps);
+        glide(st.dockCardEl, () => { setStale(false); renderSystemResult(solution); });
       } else if (st.mode === "audit") {
         renderLiveAuditBadges(parsedA.matrix);
         const detail = st.auditTarget === "rref" ? gaussJordan.rrefDetailed(parsedA.matrix) : gaussJordan.refDetailed(parsedA.matrix);
-        setStageSteps(detail.steps); renderAuditResult(detail, st.auditTarget);
+        setStageSteps(detail.steps);
+        glide(st.dockCardEl, () => { setStale(false); renderAuditResult(detail, st.auditTarget); });
       } else if (st.mode === "homogeneous" && inversion) {
         const hom = inversion.solveHomogeneous(parsedA.matrix);
-        setStageSteps(hom.steps); renderHomogeneousResult(hom);
+        setStageSteps(hom.steps);
+        glide(st.dockCardEl, () => { setStale(false); renderHomogeneousResult(hom); });
       } else if (st.mode === "inverse" && inversion) {
-        if (!runInversionPrechecks(parsedA.matrix, {
-          modeName: "Matrix inversion", require2x2: st.inverseMethod === "shortcut2x2", zeroTail: "its inverse does not exist."
-        })) return;
+        let preOk = true;
+        glide(st.dockCardEl, () => {
+          setStale(false);
+          preOk = runInversionPrechecks(parsedA.matrix, {
+            modeName: "Matrix inversion", require2x2: st.inverseMethod === "shortcut2x2", zeroTail: "its inverse does not exist."
+          });
+        });
+        if (!preOk) return;
         const res = st.useInverseB && parsedB.values
           ? inversion.solveByInverse(parsedA.matrix, parsedB.values, { method: st.inverseMethod })
           : inversion.invertMatrix(parsedA.matrix, { method: st.inverseMethod });
-        setStageSteps(res.steps); renderInverseResult(res);
+        setStageSteps(res.steps);
+        glide(st.dockCardEl, () => renderInverseResult(res));
       } else if (st.mode === "factor" && inversion) {
-        if (!runInversionPrechecks(parsedA.matrix, {
-          modeName: "Elementary factorization", zeroTail: "it cannot be factored into elementary matrices."
-        })) return;
+        let preOk = true;
+        glide(st.dockCardEl, () => {
+          setStale(false);
+          preOk = runInversionPrechecks(parsedA.matrix, {
+            modeName: "Elementary factorization", zeroTail: "it cannot be factored into elementary matrices."
+          });
+        });
+        if (!preOk) return;
         const fac = inversion.factorElementary(parsedA.matrix);
-        setStageSteps(fac.steps); renderFactorResult(fac);
+        setStageSteps(fac.steps);
+        glide(st.dockCardEl, () => renderFactorResult(fac));
       }
-      pulseAnswerDock();
+      pulseAnswerDock(dockWasEmpty);
       return true;
     } catch (err) {
       const e = /** @type {any} */ (err);
@@ -583,15 +620,19 @@
     st.edited = false;
     const p = presets.getPreset(group, normalized), animate = !cfg || cfg.animate !== false;
 
-    if (st.mode === "inverse") {
-      st.inverseMethod = (p.method === "shortcut2x2" && isFeatureEnabled("gaussJordan.shortcut2x2")) ? "shortcut2x2" : "gaussJordan";
-      st.useInverseB = p.mode === "solveByInverse" && isFeatureEnabled("gaussJordan.solveByInverse");
-      syncInverseSubControls();
-    }
-    const srcMatrix = st.mode === "audit" ? (p.matrix || p.A) : p.A;
-    st.matrixA.setMatrix(srcMatrix, { animate });
-    syncVectorB(srcMatrix.length, p.b);
-    if (st.controlRail) st.controlRail.setPresetMeta(normalized + 1, p.title);
+    const apply = () => {
+      if (st.mode === "inverse") {
+        st.inverseMethod = (p.method === "shortcut2x2" && isFeatureEnabled("gaussJordan.shortcut2x2")) ? "shortcut2x2" : "gaussJordan";
+        st.useInverseB = p.mode === "solveByInverse" && isFeatureEnabled("gaussJordan.solveByInverse");
+        syncInverseSubControls();
+      }
+      const srcMatrix = st.mode === "audit" ? (p.matrix || p.A) : p.A;
+      st.matrixA.setMatrix(srcMatrix, { animate });
+      syncVectorB(srcMatrix.length, p.b);
+      if (st.controlRail) st.controlRail.setPresetMeta(normalized + 1, p.title);
+    };
+    if (animate) glide(st.inputCardEl, apply);
+    else apply();
     solve();
   }
 
@@ -604,7 +645,6 @@
 
   function handleClear() {
     const motion = L().matrixMotion;
-    if (motion && typeof motion.isWithinWaveCooldown === "function" && st.matrixA && motion.isWithinWaveCooldown(st.matrixA.gridEl)) return;
     if (L().sfx) L().sfx.clear();
     if (st.stageCtrl) st.stageCtrl.stop();
     st.edited = true;
@@ -612,16 +652,19 @@
     if (st.matrixA) {
       st.matrixA.clear({ animate: true, silentSfx: true });
       const dims = st.matrixA.getDimensions();
+      const zeroB = Array.from({ length: dims.rows }, () => "0");
       if (st.bInputs.length !== dims.rows) {
-        syncVectorB(dims.rows, Array.from({ length: dims.rows }, () => "0"));
-      } else {
-        for (let r = 0; r < st.bInputs.length; r++) st.bInputs[r].value = "0";
+        syncVectorB(dims.rows, zeroB);
       }
       if (needsVectorB() && motion && typeof motion.waveClear === "function" && st.bBracketEl && st.bInputs.length > 0) {
+        st.pendingBValues = zeroB;
         motion.waveClear(st.bBracketEl, [], {
           targets: st.bInputs.map((/** @type {HTMLInputElement} */ inp, /** @type {number} */ r) => ({ el: inp, r, c: dims.cols, nextVal: "0" })),
-          silentSfx: true
+          silentSfx: true,
+          onSettled: () => { st.pendingBValues = null; }
         });
+      } else {
+        for (let r = 0; r < st.bInputs.length; r++) st.bInputs[r].value = "0";
       }
     }
     if (st.controlRail) st.controlRail.captionEl.textContent = "Cleared";
@@ -632,8 +675,12 @@
       const zeroMat = Array.from({ length: dims.rows }, () => Array.from({ length: dims.cols }, () => L().fraction.Fraction.ZERO));
       const clearedMsg = "Matrix cleared to zeros. Enter a nonsingular square matrix and click Solve.";
       showStaticInputStep(zeroMat, clearedMsg);
-      if (st.dockBodyEl) st.dockBodyEl.replaceChildren(el("div", "lass-info-notice", clearedMsg));
-      renderSendTargets(zeroMat); setStale(false); return;
+      glide(st.dockCardEl, () => {
+        if (st.dockBodyEl) st.dockBodyEl.replaceChildren(el("div", "lass-info-notice", clearedMsg));
+        renderSendTargets(zeroMat);
+        setStale(false);
+      });
+      return;
     }
     solve();
   }
@@ -643,15 +690,21 @@
     if (!st.activeModes.some((/** @type {any} */ m) => m.id === nextMode)) return;
     if (nextMode === st.mode && (!cfg || !cfg.skipSolve)) return;
     stopMotion(); st.mode = nextMode; syncPillGroup(st.modePills, st.mode);
-    if (st.bWrapEl) st.bWrapEl.hidden = !needsVectorB();
-    if (st.auditControlsEl) st.auditControlsEl.hidden = st.mode !== "audit";
-    if (st.auditPanelEl) st.auditPanelEl.hidden = st.mode !== "audit";
-    if (st.inverseControlsEl) st.inverseControlsEl.hidden = st.mode !== "inverse";
-    if (st.inverseBWrapEl) st.inverseBWrapEl.hidden = st.mode !== "inverse" || !isFeatureEnabled("gaussJordan.solveByInverse");
+    const applyModeDom = () => {
+      if (st.bWrapEl) st.bWrapEl.hidden = !needsVectorB();
+      if (st.auditControlsEl) st.auditControlsEl.hidden = st.mode !== "audit";
+      if (st.auditPanelEl) st.auditPanelEl.hidden = st.mode !== "audit";
+      if (st.inverseControlsEl) st.inverseControlsEl.hidden = st.mode !== "inverse";
+      if (st.inverseBWrapEl) st.inverseBWrapEl.hidden = st.mode !== "inverse" || !isFeatureEnabled("gaussJordan.solveByInverse");
+    };
     if (!cfg || !cfg.skipSolve) {
-      triggerEnter(st.editorsColEl, "lass-subtab-enter");
       if (L().sfx) L().sfx.tab();
-      loadPreset(st.presetIndex[st.mode], { animate: false });
+      glide(st.inputCardEl, () => {
+        applyModeDom();
+        loadPreset(st.presetIndex[st.mode], { animate: false });
+      });
+    } else {
+      applyModeDom();
     }
   }
 
@@ -668,8 +721,8 @@
   function setInverseMethod(nextMethod) {
     const target = nextMethod === "shortcut2x2" && isFeatureEnabled("gaussJordan.shortcut2x2") ? "shortcut2x2" : "gaussJordan";
     if (target === st.inverseMethod) return;
-    stopMotion(); st.inverseMethod = target; syncInverseSubControls();
-    triggerEnter(st.editorsColEl, "lass-subtab-enter");
+    stopMotion(); st.inverseMethod = target;
+    glide(st.inputCardEl, () => syncInverseSubControls());
     if (L().sfx) L().sfx.tab();
     solve();
   }
@@ -680,17 +733,19 @@
     stopMotion(); clearAllCellErrors(); clearToast();
 
     const targetMode = options && options.mode === "inverse" && isFeatureEnabled("gaussJordan.inverse") ? "inverse" : "system";
-    if (targetMode === "inverse") {
-      st.inverseMethod = options && options.method === "shortcut2x2" && isFeatureEnabled("gaussJordan.shortcut2x2") ? "shortcut2x2" : "gaussJordan";
-      st.useInverseB = false; syncInverseSubControls();
-    }
-    if (st.mode !== targetMode) setMode(targetMode, { skipSolve: true });
-    if (st.matrixA) {
-      st.matrixA.setMatrix(M, { animate: false });
-      const dims = st.matrixA.getDimensions();
-      syncVectorB(dims.rows, Array.from({ length: dims.rows }, () => "0"));
-    }
-    if (st.controlRail) st.controlRail.setPresetMeta((st.presetIndex[st.mode] || 0) + 1, "Received Matrix");
+    glide(st.inputCardEl, () => {
+      if (targetMode === "inverse") {
+        st.inverseMethod = options && options.method === "shortcut2x2" && isFeatureEnabled("gaussJordan.shortcut2x2") ? "shortcut2x2" : "gaussJordan";
+        st.useInverseB = false; syncInverseSubControls();
+      }
+      if (st.mode !== targetMode) setMode(targetMode, { skipSolve: true });
+      if (st.matrixA) {
+        st.matrixA.setMatrix(M, { animate: false });
+        const dims = st.matrixA.getDimensions();
+        syncVectorB(dims.rows, Array.from({ length: dims.rows }, () => "0"));
+      }
+      if (st.controlRail) st.controlRail.setPresetMeta((st.presetIndex[st.mode] || 0) + 1, "Received Matrix");
+    });
     st.edited = true;
     solve();
   }
@@ -727,6 +782,7 @@
 
     const grid = el("div", "lass-gj-grid"), leftCol = el("div", "lass-gj-col");
     const inputCard = el("section", "lass-card"), inputHead = el("div", "lass-card-header");
+    st.inputCardEl = inputCard;
     inputHead.appendChild(el("h2", "lass-card-heading", "System & Matrix Inputs"));
     const headerTools = el("div", "lass-gj-header-tools");
 
@@ -778,10 +834,10 @@
     st.bBracketEl = el("div", "lass-vec-bracket lass-vec-bracket-target");
     st.bWrapEl.append(bHead, st.bBracketEl);
 
-    st.bBracketEl.addEventListener("focusin", (e) => { if (e.target instanceof HTMLInputElement) e.target.select(); });
+    st.bBracketEl.addEventListener("focusin", (e) => { if (e.target instanceof HTMLInputElement) { st.pendingBValues = null; e.target.select(); } });
     st.bBracketEl.addEventListener("focusout", (e) => { if (e.target instanceof HTMLInputElement) e.target.value = e.target.value.trim(); });
     st.bBracketEl.addEventListener("input", (e) => {
-      if (e.target instanceof HTMLInputElement) { e.target.classList.remove("lass-cell-error"); handleEdit(); }
+      if (e.target instanceof HTMLInputElement) { st.pendingBValues = null; e.target.classList.remove("lass-cell-error"); handleEdit(); }
     });
     st.bBracketEl.addEventListener("keydown", (e) => {
       if (!(e.target instanceof HTMLInputElement)) return;

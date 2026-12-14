@@ -78,7 +78,7 @@
   outline-offset: 2px;
 }
 
-/* Home Card Seamless 0% === 100% Looped SVG Medallion Hover Animations */
+/* Home Card Seamless 0% === 100% Amplified Looped SVG Medallion Hover Animations */
 .lass-home-emblem svg * {
   transform-box: fill-box;
   transform-origin: center;
@@ -89,18 +89,18 @@
     transform: translate(0, 0) scale(1);
   }
   50% {
-    transform: translate(1.1px, -1.1px) scale(1.04);
+    transform: translate(2.8px, -2.8px) scale(1.1);
   }
 }
 
 @keyframes lassEmblemAnglePulse {
   0%, 100% {
-    opacity: 0.65;
+    opacity: 0.6;
     transform: scale(1);
   }
   50% {
     opacity: 1;
-    transform: scale(1.12);
+    transform: scale(1.24);
   }
 }
 
@@ -109,7 +109,7 @@
     transform: translateX(0);
   }
   50% {
-    transform: translateX(-1.2px);
+    transform: translateX(-3px);
   }
 }
 
@@ -118,50 +118,50 @@
     transform: translateX(0);
   }
   50% {
-    transform: translateX(1.2px);
+    transform: translateX(3px);
   }
 }
 
 @keyframes lassEmblemCellPulse {
   0%, 100% {
     transform: scale(1);
-    opacity: 0.92;
+    opacity: 0.88;
   }
   50% {
-    transform: scale(1.1);
+    transform: scale(1.22);
     opacity: 1;
   }
 }
 
 @keyframes lassEmblemEchelonWave {
   0%, 100% {
-    transform: scale(1);
-    opacity: 0.85;
+    transform: translateY(0) scale(1);
+    opacity: 0.8;
   }
-  45% {
-    transform: scale(1.3);
+  50% {
+    transform: translateY(-2.6px) scale(1.28);
     opacity: 1;
   }
 }
 
 @keyframes lassEmblemDetDown {
   0%, 100% {
-    transform: translate(0, 0);
-    opacity: 0.88;
+    transform: translate(0, 0) scale(1);
+    opacity: 0.84;
   }
   50% {
-    transform: translate(1.2px, 1.2px);
+    transform: translate(3px, 3px) scale(1.08);
     opacity: 1;
   }
 }
 
 @keyframes lassEmblemDetUp {
   0%, 100% {
-    transform: translate(0, 0);
-    opacity: 0.88;
+    transform: translate(0, 0) scale(1);
+    opacity: 0.84;
   }
   50% {
-    transform: translate(1.2px, -1.2px);
+    transform: translate(3px, -3px) scale(1.08);
     opacity: 1;
   }
 }
@@ -171,83 +171,83 @@
     transform: translateY(0) scale(1);
   }
   50% {
-    transform: translateY(-1.8px) scale(1.18);
+    transform: translateY(-3.8px) scale(1.26);
   }
 }
 
 .lass-home-card:hover .lass-emblem-vec-u,
 .lass-home-card:focus-visible .lass-emblem-vec-u {
-  animation: lassEmblemVecBreath 2.2s ease-in-out infinite;
+  animation: lassEmblemVecBreath 1.35s ease-in-out infinite;
 }
 
 .lass-home-card:hover .lass-emblem-vec-v,
 .lass-home-card:focus-visible .lass-emblem-vec-v {
-  animation: lassEmblemVecBreath 2.2s ease-in-out -1.1s infinite;
+  animation: lassEmblemVecBreath 1.35s ease-in-out -0.675s infinite;
 }
 
 .lass-home-card:hover .lass-emblem-vec-angle,
 .lass-home-card:focus-visible .lass-emblem-vec-angle {
-  animation: lassEmblemAnglePulse 2.2s ease-in-out infinite;
+  animation: lassEmblemAnglePulse 1.35s ease-in-out infinite;
 }
 
 .lass-home-card:hover .lass-emblem-bracket-l,
 .lass-home-card:focus-visible .lass-emblem-bracket-l {
-  animation: lassEmblemBracketL 2.4s ease-in-out infinite;
+  animation: lassEmblemBracketL 1.45s ease-in-out infinite;
 }
 
 .lass-home-card:hover .lass-emblem-bracket-r,
 .lass-home-card:focus-visible .lass-emblem-bracket-r {
-  animation: lassEmblemBracketR 2.4s ease-in-out infinite;
+  animation: lassEmblemBracketR 1.45s ease-in-out infinite;
 }
 
 .lass-home-card:hover .lass-emblem-cell-a,
 .lass-home-card:focus-visible .lass-emblem-cell-a {
-  animation: lassEmblemCellPulse 2.4s ease-in-out infinite;
+  animation: lassEmblemCellPulse 1.45s ease-in-out infinite;
 }
 
 .lass-home-card:hover .lass-emblem-cell-b,
 .lass-home-card:focus-visible .lass-emblem-cell-b {
-  animation: lassEmblemCellPulse 2.4s ease-in-out -1.2s infinite;
+  animation: lassEmblemCellPulse 1.45s ease-in-out -0.725s infinite;
 }
 
 .lass-home-card:hover .lass-emblem-pivot-1,
 .lass-home-card:focus-visible .lass-emblem-pivot-1 {
-  animation: lassEmblemEchelonWave 2.1s ease-in-out 0ms infinite;
+  animation: lassEmblemEchelonWave 1.3s ease-in-out 0ms infinite;
 }
 
 .lass-home-card:hover .lass-emblem-pivot-2,
 .lass-home-card:focus-visible .lass-emblem-pivot-2 {
-  animation: lassEmblemEchelonWave 2.1s ease-in-out 280ms infinite;
+  animation: lassEmblemEchelonWave 1.3s ease-in-out 180ms infinite;
 }
 
 .lass-home-card:hover .lass-emblem-pivot-3,
 .lass-home-card:focus-visible .lass-emblem-pivot-3 {
-  animation: lassEmblemEchelonWave 2.1s ease-in-out 560ms infinite;
+  animation: lassEmblemEchelonWave 1.3s ease-in-out 360ms infinite;
 }
 
 .lass-home-card:hover .lass-emblem-det-down,
 .lass-home-card:focus-visible .lass-emblem-det-down {
-  animation: lassEmblemDetDown 2.4s ease-in-out infinite;
+  animation: lassEmblemDetDown 1.5s ease-in-out infinite;
 }
 
 .lass-home-card:hover .lass-emblem-det-up,
 .lass-home-card:focus-visible .lass-emblem-det-up {
-  animation: lassEmblemDetUp 2.4s ease-in-out -1.2s infinite;
+  animation: lassEmblemDetUp 1.5s ease-in-out -0.75s infinite;
 }
 
 .lass-home-card:hover .lass-emblem-app-dot-1,
 .lass-home-card:focus-visible .lass-emblem-app-dot-1 {
-  animation: lassEmblemAppDot 2.2s ease-in-out 0ms infinite;
+  animation: lassEmblemAppDot 1.4s ease-in-out 0ms infinite;
 }
 
 .lass-home-card:hover .lass-emblem-app-dot-2,
 .lass-home-card:focus-visible .lass-emblem-app-dot-2 {
-  animation: lassEmblemAppDot 2.2s ease-in-out 260ms infinite;
+  animation: lassEmblemAppDot 1.4s ease-in-out 190ms infinite;
 }
 
 .lass-home-card:hover .lass-emblem-app-dot-3,
 .lass-home-card:focus-visible .lass-emblem-app-dot-3 {
-  animation: lassEmblemAppDot 2.2s ease-in-out 520ms infinite;
+  animation: lassEmblemAppDot 1.4s ease-in-out 380ms infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -285,6 +285,120 @@
   }
 }
 
+/* Topbar Brand, Nav Tabs & Action SVG Seamless Hover Loops */
+.lass-brand {
+  position: relative;
+  isolation: isolate;
+  transition: background-color 180ms var(--lass-ease), border-color 180ms var(--lass-ease), color 180ms var(--lass-ease), transform 160ms var(--lass-ease);
+}
+
+.lass-brand:hover {
+  transform: translateY(-1px);
+}
+
+.lass-brand:active {
+  transform: translateY(0);
+}
+
+.lass-brand-emblem,
+.lass-brand-emblem *,
+.lass-icon-btn svg,
+.lass-icon-btn svg * {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes lassBrandEmblemLoop {
+  0%, 100% {
+    transform: translateY(0) rotate(0deg) scale(1);
+  }
+  50% {
+    transform: translateY(-1.5px) rotate(-5deg) scale(1.08);
+  }
+}
+
+@keyframes lassHomeBob {
+  0%, 100% {
+    transform: translateY(0) scale(1.06);
+  }
+  50% {
+    transform: translateY(-2.2px) scale(1.12);
+  }
+}
+
+@keyframes lassSfxWavePulse {
+  0%, 100% {
+    transform: translateX(0) scale(1);
+    opacity: 0.82;
+  }
+  50% {
+    transform: translateX(1.6px) scale(1.12);
+    opacity: 1;
+  }
+}
+
+@keyframes lassSfxMutePulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.16);
+  }
+}
+
+@keyframes lassMoonRock {
+  0%, 100% {
+    transform: rotate(0deg) scale(1.04);
+  }
+  50% {
+    transform: rotate(-14deg) scale(1.12);
+  }
+}
+
+@keyframes lassSunBreath {
+  0%, 100% {
+    transform: rotate(0deg) scale(1.04);
+  }
+  50% {
+    transform: rotate(22deg) scale(1.12);
+  }
+}
+
+#lass-brand-btn:hover .lass-brand-emblem,
+#lass-brand-btn:focus-visible .lass-brand-emblem {
+  animation: lassBrandEmblemLoop 1.35s ease-in-out infinite;
+}
+
+#lass-home-btn:hover svg,
+#lass-home-btn:focus-visible svg {
+  animation: lassHomeBob 1.3s ease-in-out infinite;
+}
+
+#lass-sfx-btn:not(.is-muted):hover .lass-sfx-waves path:first-child,
+#lass-sfx-btn:not(.is-muted):focus-visible .lass-sfx-waves path:first-child {
+  animation: lassSfxWavePulse 1.2s ease-in-out infinite;
+}
+
+#lass-sfx-btn:not(.is-muted):hover .lass-sfx-waves path:last-child,
+#lass-sfx-btn:not(.is-muted):focus-visible .lass-sfx-waves path:last-child {
+  animation: lassSfxWavePulse 1.2s ease-in-out 180ms infinite;
+}
+
+#lass-sfx-btn.is-muted:hover .lass-sfx-mute-slash,
+#lass-sfx-btn.is-muted:focus-visible .lass-sfx-mute-slash {
+  animation: lassSfxMutePulse 1.2s ease-in-out infinite;
+}
+
+#lass-theme-btn:hover .lass-icon-moon,
+#lass-theme-btn:focus-visible .lass-icon-moon {
+  animation: lassMoonRock 1.4s ease-in-out infinite;
+}
+
+#lass-theme-btn:hover .lass-icon-sun,
+#lass-theme-btn:focus-visible .lass-icon-sun {
+  animation: lassSunBreath 1.45s ease-in-out infinite;
+}
+
 .lass-topbar-tab {
   appearance: none;
   border: 1px solid transparent;
@@ -295,12 +409,17 @@
   font-size: 0.875rem;
   font-weight: 600;
   color: var(--lass-ink-secondary);
-  transition: background-color 180ms var(--lass-ease), color 180ms var(--lass-ease), border-color 180ms var(--lass-ease);
+  transition: background-color 180ms var(--lass-ease), color 180ms var(--lass-ease), border-color 180ms var(--lass-ease), transform 160ms var(--lass-ease);
 }
 
 .lass-topbar-tab:hover {
   background-color: var(--lass-bg-subtle);
   color: var(--lass-ink);
+  transform: translateY(-1px);
+}
+
+.lass-topbar-tab:active {
+  transform: translateY(0);
 }
 
 .lass-topbar-tab.is-active {
@@ -447,11 +566,20 @@
   font-size: 0.84rem;
   font-weight: 600;
   color: var(--lass-ink-secondary);
-  transition: background-color 180ms var(--lass-ease), color 180ms var(--lass-ease), border-color 180ms var(--lass-ease);
+  transition: background-color 180ms var(--lass-ease), color 180ms var(--lass-ease), border-color 180ms var(--lass-ease), transform 160ms var(--lass-ease);
 }
 
 .lass-pill:hover {
   color: var(--lass-ink);
+}
+
+.lass-pill:not(.is-active):hover {
+  background-color: var(--lass-bg-hover);
+  transform: translateY(-1px);
+}
+
+.lass-pill:not(.is-active):active {
+  transform: translateY(0);
 }
 
 .lass-pill.is-active {
@@ -586,12 +714,13 @@
   transition: opacity 180ms var(--lass-ease);
 }
 
-.lass-btn-primary:hover {
+.lass-btn-primary:hover:not(:disabled) {
   background: linear-gradient(180deg, var(--lass-btn-primary-hover-top) 0%, var(--lass-btn-primary-hover-bot) 100%);
   border-color: var(--lass-btn-primary-hover-bot);
+  transform: translateY(-1.5px);
 }
 
-.lass-btn-primary:hover::after {
+.lass-btn-primary:hover:not(:disabled)::after {
   opacity: 1;
 }
 
@@ -621,6 +750,7 @@
   background: linear-gradient(180deg, var(--lass-sky-glint) 0%, var(--lass-accent-wash) 100%);
   border-color: var(--lass-accent);
   color: var(--lass-accent-ink);
+  transform: translateY(-1.5px);
 }
 
 .lass-btn-secondary:hover:not(:disabled)::after {
@@ -642,10 +772,11 @@
   color: var(--lass-ink-secondary);
 }
 
-.lass-btn-ghost:hover {
+.lass-btn-ghost:hover:not(:disabled) {
   background-color: var(--lass-bg-subtle);
   border-color: var(--lass-border-strong);
   color: var(--lass-ink);
+  transform: translateY(-1px);
 }
 
 /* Dimension & Count Steppers (Pure Inline SVG Icon-Only Buttons) */
@@ -682,12 +813,27 @@
   height: 30px;
   padding: 0;
   color: var(--lass-ink);
-  transition: background-color 180ms var(--lass-ease), color 180ms var(--lass-ease);
+  transition: background-color 180ms var(--lass-ease), color 180ms var(--lass-ease), transform 140ms var(--lass-ease);
+}
+
+.lass-stepper-btn svg {
+  display: block;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 150ms var(--lass-ease);
 }
 
 .lass-stepper-btn:hover:not(:disabled) {
   background-color: var(--lass-accent-wash);
   color: var(--lass-accent-ink);
+}
+
+.lass-stepper-btn:hover:not(:disabled) svg {
+  transform: scale(1.22);
+}
+
+.lass-stepper-btn:active:not(:disabled) svg {
+  transform: scale(0.92);
 }
 
 .lass-stepper-btn:disabled {
@@ -1344,12 +1490,23 @@
   margin: -4px -6px -4px 0;
   border-radius: var(--lass-radius-sm);
   color: var(--lass-ink-secondary);
-  transition: background-color 180ms var(--lass-ease), color 180ms var(--lass-ease);
+  transition: background-color 180ms var(--lass-ease), color 180ms var(--lass-ease), transform 150ms var(--lass-ease);
+}
+
+.lass-toast-close svg {
+  display: block;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 160ms var(--lass-ease);
 }
 
 .lass-toast-close:hover {
   background-color: var(--lass-coral-wash);
   color: var(--lass-coral-ink);
+}
+
+.lass-toast-close:hover svg {
+  transform: rotate(90deg) scale(1.12);
 }
 
 .lass-toast-close:focus-visible {
@@ -1755,13 +1912,13 @@
 /* Zero-Blink Matrix Resize: Pop-In Strictly on Newly Mounted Cells (.is-entering) */
 .lass-cell.is-entering {
   will-change: transform, opacity;
-  animation: lassCellPopIn 180ms var(--lass-ease) both;
+  animation: lassCellPopIn 180ms var(--lass-ease) 35ms both;
 }
 
 @keyframes lassCellPopIn {
   0% {
     opacity: 0;
-    transform: scale(0.9);
+    transform: scale(0.86);
   }
   100% {
     opacity: 1;
@@ -2000,6 +2157,22 @@
   display: block;
   width: 14px;
   height: 14px;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes lassSendIconNudge {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(3px);
+  }
+}
+
+.lass-send-bar:hover .lass-send-icon,
+.lass-send-bar:focus-within .lass-send-icon {
+  animation: lassSendIconNudge 1.1s ease-in-out infinite;
 }
 
 .lass-send-label {
@@ -2021,7 +2194,7 @@
 }
 
 .lass-send-btn:hover:not(:disabled) {
-  transform: translateY(-1px);
+  transform: translateY(-1.5px);
 }
 
 /* Lesson 2.1 Gauss-Jordan Workbench, Shared Auto-Solve Stage & Echelon Audit */
@@ -2403,7 +2576,7 @@
   font-weight: 600;
 }
 
-/* Transport Controls (Tier 1 Centered SVG Icons + Tier 2 Slider & Skip SVG) */
+/* Transport Controls (Tier 1 Centered 5-Button SVG Row + Tier 2 Counter & Full-Width Scrubber) */
 .lass-transport {
   display: flex;
   flex-direction: column;
@@ -2416,17 +2589,29 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .lass-transport-tier2 {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 10px;
 }
 
+.lass-transport-counter {
+  font-family: var(--lass-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--lass-ink-secondary);
+  white-space: nowrap;
+  min-width: 68px;
+}
+
 .lass-transport-btn {
+  position: relative;
+  isolation: isolate;
   appearance: none;
   display: inline-flex;
   align-items: center;
@@ -2440,6 +2625,60 @@
   color: var(--lass-ink);
   box-shadow: inset 0 1px 0 var(--lass-sheen-top), 0 1.5px 0 var(--lass-border-strong);
   transition: background-color 180ms var(--lass-ease), border-color 180ms var(--lass-ease), color 180ms var(--lass-ease), transform 140ms var(--lass-ease);
+}
+
+.lass-transport-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--lass-shadow-keycap-hover);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms var(--lass-ease);
+}
+
+.lass-transport-btn svg,
+.lass-transport-btn svg * {
+  display: block;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes lassTransportNudgeLeft {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(-2.5px);
+  }
+}
+
+@keyframes lassTransportNudgeRight {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(2.5px);
+  }
+}
+
+@keyframes lassTransportPlayPulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.16);
+  }
+}
+
+@keyframes lassTransportReplaySpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
 }
 
 .lass-transport-play {
@@ -2466,6 +2705,35 @@
   border-color: var(--lass-accent);
   background: linear-gradient(180deg, var(--lass-sky-glint) 0%, var(--lass-accent-wash) 100%);
   color: var(--lass-accent-ink);
+  transform: translateY(-1.5px);
+}
+
+.lass-transport-btn:hover:not(:disabled)::after {
+  opacity: 1;
+}
+
+.lass-transport-skip-start:hover:not(:disabled) svg,
+.lass-transport-skip-start:focus-visible:not(:disabled) svg,
+.lass-transport-prev:hover:not(:disabled) svg,
+.lass-transport-prev:focus-visible:not(:disabled) svg {
+  animation: lassTransportNudgeLeft 1.1s ease-in-out infinite;
+}
+
+.lass-transport-next:hover:not(:disabled) svg,
+.lass-transport-next:focus-visible:not(:disabled) svg,
+.lass-transport-skip-end:hover:not(:disabled) svg,
+.lass-transport-skip-end:focus-visible:not(:disabled) svg {
+  animation: lassTransportNudgeRight 1.1s ease-in-out infinite;
+}
+
+.lass-transport-play:not(.is-replay):hover:not(:disabled) svg,
+.lass-transport-play:not(.is-replay):focus-visible:not(:disabled) svg {
+  animation: lassTransportPlayPulse 1.15s ease-in-out infinite;
+}
+
+.lass-transport-play.is-replay:hover:not(:disabled) svg,
+.lass-transport-play.is-replay:focus-visible:not(:disabled) svg {
+  animation: lassTransportReplaySpin 1.2s ease-in-out infinite;
 }
 
 .lass-transport-play.is-playing:hover:not(:disabled) {
@@ -3225,13 +3493,14 @@
   font-size: 0.78rem;
   color: var(--lass-ink);
   text-align: left;
-  transition: border-color 160ms var(--lass-ease), background-color 160ms var(--lass-ease);
+  transition: border-color 160ms var(--lass-ease), background-color 160ms var(--lass-ease), transform 150ms var(--lass-ease);
 }
 
 .lass-det-diag-box.is-downward .lass-det-diag-row:hover,
 .lass-det-diag-box.is-downward .lass-det-diag-row:focus-visible {
   border-color: var(--lass-accent);
   background-color: var(--lass-sky-glint);
+  transform: translateX(2px);
   outline: none;
 }
 
@@ -3239,6 +3508,7 @@
 .lass-det-diag-box.is-upward .lass-det-diag-row:focus-visible {
   border-color: var(--lass-wisteria);
   background-color: var(--lass-wisteria-wash);
+  transform: translateX(2px);
   outline: none;
 }
 
@@ -3742,12 +4012,24 @@
   margin: -3px -4px -3px 0;
   border-radius: var(--lass-radius-sm);
   color: var(--lass-ink-secondary);
-  transition: background-color 150ms var(--lass-ease), color 150ms var(--lass-ease);
+  transition: background-color 150ms var(--lass-ease), color 150ms var(--lass-ease), transform 150ms var(--lass-ease);
+}
+
+.lass-popover-close svg {
+  display: block;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 160ms var(--lass-ease);
 }
 
 .lass-popover-close:hover {
   background-color: var(--lass-bg-subtle);
   color: var(--lass-ink);
+}
+
+.lass-popover-close:hover svg,
+.lass-popover-close:focus-visible svg {
+  transform: rotate(90deg) scale(1.12);
 }
 
 .lass-popover-close:focus-visible {
@@ -3883,6 +4165,8 @@
 }
 
 .lass-custom-years-btn {
+  position: relative;
+  isolation: isolate;
   appearance: none;
   display: inline-flex;
   align-items: center;
@@ -3898,7 +4182,11 @@
 
 .lass-custom-years-btn:hover {
   border-color: var(--lass-wisteria);
-  transform: translateY(-1px);
+  transform: translateY(-1.5px);
+}
+
+.lass-custom-years-btn:active {
+  transform: translateY(0);
 }
 
 .lass-custom-years-btn:focus-visible {
@@ -3908,11 +4196,41 @@
 
 .lass-custom-years-chevron {
   flex-shrink: 0;
+  transform-box: fill-box;
+  transform-origin: center;
   transition: transform 160ms var(--lass-ease);
+}
+
+@keyframes lassChevronNudge {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(2.2px);
+  }
+}
+
+@keyframes lassChevronNudgeOpen {
+  0%, 100% {
+    transform: rotate(180deg) translateY(0);
+  }
+  50% {
+    transform: rotate(180deg) translateY(2.2px);
+  }
+}
+
+.lass-custom-years-btn[aria-expanded="false"]:hover .lass-custom-years-chevron,
+.lass-custom-years-btn[aria-expanded="false"]:focus-visible .lass-custom-years-chevron {
+  animation: lassChevronNudge 1.15s ease-in-out infinite;
 }
 
 .lass-custom-years-btn[aria-expanded="true"] .lass-custom-years-chevron {
   transform: rotate(180deg);
+}
+
+.lass-custom-years-btn[aria-expanded="true"]:hover .lass-custom-years-chevron,
+.lass-custom-years-btn[aria-expanded="true"]:focus-visible .lass-custom-years-chevron {
+  animation: lassChevronNudgeOpen 1.15s ease-in-out infinite;
 }
 
 .lass-overrides-popover {
@@ -3978,12 +4296,13 @@
   background-color: var(--lass-bg);
   color: var(--lass-ink);
   text-align: left;
-  transition: background-color 150ms var(--lass-ease), border-color 150ms var(--lass-ease);
+  transition: background-color 150ms var(--lass-ease), border-color 150ms var(--lass-ease), transform 150ms var(--lass-ease);
 }
 
 .lass-override-jump:hover {
   border-color: var(--lass-wisteria);
   background-color: var(--lass-wisteria-wash);
+  transform: translateX(2px);
 }
 
 .lass-override-jump:focus-visible {
@@ -4033,13 +4352,25 @@
   border: 1px solid var(--lass-border);
   background-color: var(--lass-card);
   color: var(--lass-ink-secondary);
-  transition: background-color 150ms var(--lass-ease), border-color 150ms var(--lass-ease), color 150ms var(--lass-ease);
+  transition: background-color 150ms var(--lass-ease), border-color 150ms var(--lass-ease), color 150ms var(--lass-ease), transform 150ms var(--lass-ease);
+}
+
+.lass-override-remove svg {
+  display: block;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 160ms var(--lass-ease);
 }
 
 .lass-override-remove:hover {
   border-color: rgba(217, 107, 112, 0.55);
   background-color: var(--lass-coral-wash);
   color: var(--lass-coral-ink);
+}
+
+.lass-override-remove:hover svg,
+.lass-override-remove:focus-visible svg {
+  transform: rotate(90deg) scale(1.14);
 }
 
 .lass-override-remove:focus-visible {
@@ -4051,8 +4382,63 @@
   .lass-overrides-popover,
   .lass-overrides-popover.is-open,
   .lass-custom-years-btn,
-  .lass-custom-years-chevron {
+  .lass-custom-years-chevron,
+  .lass-brand,
+  .lass-topbar-tab,
+  .lass-icon-btn,
+  .lass-home-btn,
+  .lass-btn,
+  .lass-pill,
+  .lass-stepper-btn,
+  .lass-stepper-btn svg,
+  .lass-transport-btn,
+  .lass-popover-close svg,
+  .lass-override-remove svg,
+  .lass-toast-close svg,
+  .lass-override-jump,
+  .lass-det-diag-row {
     transition: none !important;
+  }
+
+  #lass-brand-btn:hover .lass-brand-emblem,
+  #lass-brand-btn:focus-visible .lass-brand-emblem,
+  #lass-home-btn:hover svg,
+  #lass-home-btn:focus-visible svg,
+  #lass-sfx-btn:hover .lass-sfx-waves path,
+  #lass-sfx-btn:focus-visible .lass-sfx-waves path,
+  #lass-sfx-btn.is-muted:hover .lass-sfx-mute-slash,
+  #lass-sfx-btn.is-muted:focus-visible .lass-sfx-mute-slash,
+  #lass-theme-btn:hover .lass-icon-moon,
+  #lass-theme-btn:focus-visible .lass-icon-moon,
+  #lass-theme-btn:hover .lass-icon-sun,
+  #lass-theme-btn:focus-visible .lass-icon-sun,
+  .lass-send-bar:hover .lass-send-icon,
+  .lass-send-bar:focus-within .lass-send-icon,
+  .lass-transport-btn:hover svg,
+  .lass-transport-btn:focus-visible svg,
+  .lass-custom-years-btn:hover .lass-custom-years-chevron,
+  .lass-custom-years-btn:focus-visible .lass-custom-years-chevron {
+    animation: none !important;
+  }
+
+  .lass-overrides-popover,
+  .lass-overrides-popover.is-open,
+  .lass-brand:hover,
+  .lass-topbar-tab:hover,
+  .lass-icon-btn:hover,
+  .lass-home-btn:hover,
+  .lass-icon-btn:hover svg,
+  .lass-home-btn:hover svg,
+  .lass-btn:hover,
+  .lass-pill:hover,
+  .lass-stepper-btn:hover svg,
+  .lass-transport-btn:hover,
+  .lass-custom-years-btn:hover,
+  .lass-popover-close:hover svg,
+  .lass-override-remove:hover svg,
+  .lass-toast-close:hover svg,
+  .lass-override-jump:hover,
+  .lass-det-diag-row:hover {
     transform: none !important;
   }
 }

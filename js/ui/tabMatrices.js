@@ -21,10 +21,17 @@
   /** @type {Record<string, any>} */
   const st = {
     mounted: false, mode: "multiply", combOp: "+", presetIdx: 0, edited: false, hasSolved: false, pipeChoice: "AB",
-    panelEl: null, editorsEl: null, inputA: null, inputB: null, rail: null, expStepper: null, idStepper: null, cInput: null, dInput: null,
+    panelEl: null, inputCard: null, editorsEl: null, inputA: null, inputB: null, rail: null, expStepper: null, idStepper: null, cInput: null, dInput: null,
     plusOpBtn: null, minusOpBtn: null, combParamsEl: null, powerParamsEl: null, idParamsEl: null, idNoteEl: null, editHintEl: null,
     dockCard: null, dockBadgeSlot: null, staleBanner: null, resultGrid: null, sendBar: null, modeButtons: {}, pipeCandidates: []
   };
+
+  /** Glide element height cleanly via LASS.main.animateHeight. @param {HTMLElement | null} node @param {() => void} fn */
+  function glide(node, fn) {
+    const main = root.LASS && root.LASS.main;
+    if (main && typeof main.animateHeight === "function") main.animateHeight(node, fn);
+    else fn();
+  }
 
   /** Trigger a short GPU enter animation cleanly. @param {HTMLElement | null} node @param {string} cls */
   function triggerEnter(node, cls) {
@@ -99,7 +106,14 @@
     if (st.cInput) st.cInput.classList.remove("lass-cell-error");
     if (st.dInput) st.dInput.classList.remove("lass-cell-error");
   }
-  function markStale() { if (st.hasSolved && st.dockCard && st.staleBanner) { st.dockCard.classList.add("is-stale"); st.staleBanner.hidden = false; } }
+  function markStale() {
+    if (st.hasSolved && st.dockCard && st.staleBanner) {
+      const wasHidden = st.staleBanner.hidden;
+      st.dockCard.classList.add("is-stale");
+      if (wasHidden) glide(st.dockCard, () => { st.staleBanner.hidden = false; });
+      else st.staleBanner.hidden = false;
+    }
+  }
   /** @param {boolean} pulse */
   function clearStale(pulse) {
     if (!st.dockCard || !st.staleBanner) return;
@@ -128,11 +142,11 @@
   function setMode(nextMode, fromUser) {
     if (!MODES.some((m) => m.id === nextMode)) return;
     const changed = st.mode !== nextMode;
-    st.mode = nextMode; syncModeVisibility(); if (!fromUser) return;
-    if (changed) {
-      triggerEnter(st.editorsEl, "lass-subtab-enter");
-      if (root.LASS && root.LASS.sfx) root.LASS.sfx.tab();
-    }
+    st.mode = nextMode;
+    if (fromUser && changed) glide(st.inputCard, () => syncModeVisibility());
+    else syncModeVisibility();
+    if (!fromUser) return;
+    if (changed && root.LASS && root.LASS.sfx) root.LASS.sfx.tab();
     clearAllErrors(); if (root.LASS && root.LASS.main) root.LASS.main.clearToast();
     const dA = st.inputA ? st.inputA.getDimensions() : { rows: 2, cols: 2 }, dB = st.inputB ? st.inputB.getDimensions() : { rows: 2, cols: 2 };
     const ready = nextMode === "identity" || nextMode === "classify" || nextMode === "multiply" ||
@@ -188,12 +202,17 @@
     if (!st.mounted || !st.resultGrid || !st.dockBadgeSlot) return;
     const { parser, matrices, main } = root.LASS;
     clearAllErrors(); main.clearToast();
+    const wasEmpty = st.resultGrid.childElementCount === 0;
     try {
+      /** @type {() => void} */
+      let commitDock = () => {};
       if (st.mode === "identity") {
         const n = st.idStepper.getValue(), idM = matrices.identity(n);
-        st.dockBadgeSlot.replaceChildren(el("span", "lass-badge lass-badge-matcha", `${n} \u00d7 ${n} Identity`));
-        st.resultGrid.replaceChildren(makeBlock(mathToken("I", String(n), "sub"), renderDisplayMatrix(idM)), makeBlock("Matrix Classes", renderClassTags(idM)));
-        st.pipeCandidates = [{ label: `I_${n}`, matrix: idM }];
+        commitDock = () => {
+          st.dockBadgeSlot.replaceChildren(el("span", "lass-badge lass-badge-matcha", `${n} \u00d7 ${n} Identity`));
+          st.resultGrid.replaceChildren(makeBlock(mathToken("I", String(n), "sub"), renderDisplayMatrix(idM)), makeBlock("Matrix Classes", renderClassTags(idM)));
+          st.pipeCandidates = [{ label: `I_${n}`, matrix: idM }];
+        };
       } else {
         /** @type {any} */ let firstErr = null, valC = null, valD = null;
         /** @type {HTMLInputElement | null} */ let firstInp = null;
@@ -215,13 +234,15 @@
           const sumM = matrices.linearCombination(valC, matA, valD, matB, "+"), diffM = matrices.linearCombination(valC, matA, valD, matB, "-");
           const primary = st.combOp === "-" ? diffM : sumM, secondary = st.combOp === "-" ? sumM : diffM;
           const pSym = st.combOp === "-" ? "\u2212" : "+", sSym = st.combOp === "-" ? "+" : "\u2212";
-          st.dockBadgeSlot.replaceChildren(el("span", "lass-badge lass-badge-neutral", `${primary.length} \u00d7 ${primary[0].length}`));
-          st.resultGrid.replaceChildren(
-            makeBlock(`Selected (${fmtFrac(valC)}A ${pSym} ${fmtFrac(valD)}B)`, renderDisplayMatrix(primary)),
-            makeBlock(`Companion (${fmtFrac(valC)}A ${sSym} ${fmtFrac(valD)}B)`, renderDisplayMatrix(secondary)),
-            makeBlock("Matrix Classes", renderClassTags(primary))
-          );
-          st.pipeCandidates = [{ label: `cA ${pSym} dB`, matrix: primary }];
+          commitDock = () => {
+            st.dockBadgeSlot.replaceChildren(el("span", "lass-badge lass-badge-neutral", `${primary.length} \u00d7 ${primary[0].length}`));
+            st.resultGrid.replaceChildren(
+              makeBlock(`Selected (${fmtFrac(valC)}A ${pSym} ${fmtFrac(valD)}B)`, renderDisplayMatrix(primary)),
+              makeBlock(`Companion (${fmtFrac(valC)}A ${sSym} ${fmtFrac(valD)}B)`, renderDisplayMatrix(secondary)),
+              makeBlock("Matrix Classes", renderClassTags(primary))
+            );
+            st.pipeCandidates = [{ label: `cA ${pSym} dB`, matrix: primary }];
+          };
         } else if (st.mode === "multiply") {
           const cmp = matrices.compareProducts(matA, matB);
           let statusCls = "lass-badge lass-badge-neutral", statusText = "Neither Product Defined";
@@ -229,37 +250,47 @@
           else if (cmp.bothCompatible && cmp.sameProductDimensions) statusText = "Non-Commutative (AB \u2260 BA)";
           else if (cmp.bothCompatible) statusText = "Non-Commutative \u2014 Distinct Dimensions";
           else if (cmp.abCompatible || cmp.baCompatible) statusText = "One-Sided Product Defined";
-          st.dockBadgeSlot.replaceChildren(el("span", statusCls, statusText));
-
-          const sideGrid = el("div", "lass-ab-ba-grid");
-          const prodCard = (/** @type {string} */ label, /** @type {boolean} */ ok, /** @type {any[][] | null} */ prod, /** @type {number} */ lC, /** @type {number} */ rR) => {
-            const card = el("div", "lass-product-card"), head = el("div", "lass-product-card-head");
-            head.append(el("span", "lass-product-title", label), el("span", ok && prod ? "lass-badge lass-badge-matcha" : "lass-badge lass-badge-neutral", ok && prod ? `Defined (${prod.length} \u00d7 ${prod[0].length})` : "Undefined"));
-            card.appendChild(head);
-            if (ok && prod) card.append(renderDisplayMatrix(prod), renderClassTags(prod));
-            else card.appendChild(el("div", "lass-product-note", `Inner dimensions do not match (${lC} \u2260 ${rR}).`));
-            return card;
+          commitDock = () => {
+            st.dockBadgeSlot.replaceChildren(el("span", statusCls, statusText));
+            const sideGrid = el("div", "lass-ab-ba-grid");
+            const prodCard = (/** @type {string} */ label, /** @type {boolean} */ ok, /** @type {any[][] | null} */ prod, /** @type {number} */ lC, /** @type {number} */ rR) => {
+              const card = el("div", "lass-product-card"), head = el("div", "lass-product-card-head");
+              head.append(el("span", "lass-product-title", label), el("span", ok && prod ? "lass-badge lass-badge-matcha" : "lass-badge lass-badge-neutral", ok && prod ? `Defined (${prod.length} \u00d7 ${prod[0].length})` : "Undefined"));
+              card.appendChild(head);
+              if (ok && prod) card.append(renderDisplayMatrix(prod), renderClassTags(prod));
+              else card.appendChild(el("div", "lass-product-note", `Inner dimensions do not match (${lC} \u2260 ${rR}).`));
+              return card;
+            };
+            sideGrid.append(prodCard("Product AB", cmp.abCompatible, cmp.AB, cmp.dimA.cols, cmp.dimB.rows), prodCard("Product BA", cmp.baCompatible, cmp.BA, cmp.dimB.cols, cmp.dimA.rows));
+            st.resultGrid.replaceChildren(sideGrid);
+            st.pipeCandidates = [];
+            if (cmp.AB) st.pipeCandidates.push({ label: "AB", matrix: cmp.AB });
+            if (cmp.BA) st.pipeCandidates.push({ label: "BA", matrix: cmp.BA });
           };
-          sideGrid.append(prodCard("Product AB", cmp.abCompatible, cmp.AB, cmp.dimA.cols, cmp.dimB.rows), prodCard("Product BA", cmp.baCompatible, cmp.BA, cmp.dimB.cols, cmp.dimA.rows));
-          st.resultGrid.replaceChildren(sideGrid);
-          st.pipeCandidates = [];
-          if (cmp.AB) st.pipeCandidates.push({ label: "AB", matrix: cmp.AB });
-          if (cmp.BA) st.pipeCandidates.push({ label: "BA", matrix: cmp.BA });
         } else if (st.mode === "power") {
           const k = st.expStepper.getValue(), powM = matrices.power(matA, k);
-          st.dockBadgeSlot.replaceChildren(el("span", "lass-badge lass-badge-neutral", `${powM.length} \u00d7 ${powM[0].length}`));
-          st.resultGrid.replaceChildren(makeBlock(mathToken("A", String(k), "sup"), renderDisplayMatrix(powM)), makeBlock("Matrix Classes", renderClassTags(powM)));
-          st.pipeCandidates = [{ label: `A^${k}`, matrix: powM }];
+          commitDock = () => {
+            st.dockBadgeSlot.replaceChildren(el("span", "lass-badge lass-badge-neutral", `${powM.length} \u00d7 ${powM[0].length}`));
+            st.resultGrid.replaceChildren(makeBlock(mathToken("A", String(k), "sup"), renderDisplayMatrix(powM)), makeBlock("Matrix Classes", renderClassTags(powM)));
+            st.pipeCandidates = [{ label: `A^${k}`, matrix: powM }];
+          };
         } else if (st.mode === "classify") {
           const transM = matrices.transpose(matA), trLabel = el("span", "", "Transpose ");
           trLabel.appendChild(mathToken("A", "T", "sup", "lass-sup-transpose"));
-          st.dockBadgeSlot.replaceChildren(el("span", "lass-badge lass-badge-neutral", `A: ${matA.length} \u00d7 ${matA[0].length}`));
-          st.resultGrid.replaceChildren(makeBlock("Matrix A Classes", renderClassTags(matA)), makeBlock(trLabel, renderDisplayMatrix(transM)), makeBlock("Transpose Classes", renderClassTags(transM)));
-          st.pipeCandidates = [{ label: "Transpose", matrix: transM }];
+          commitDock = () => {
+            st.dockBadgeSlot.replaceChildren(el("span", "lass-badge lass-badge-neutral", `A: ${matA.length} \u00d7 ${matA[0].length}`));
+            st.resultGrid.replaceChildren(makeBlock("Matrix A Classes", renderClassTags(matA)), makeBlock(trLabel, renderDisplayMatrix(transM)), makeBlock("Transpose Classes", renderClassTags(transM)));
+            st.pipeCandidates = [{ label: "Transpose", matrix: transM }];
+          };
         }
       }
-      st.hasSolved = true; clearStale(Boolean(pulse)); renderSendBar();
-      if (pulse) triggerEnter(st.resultGrid, "lass-result-enter");
+      glide(st.dockCard, () => {
+        commitDock();
+        st.hasSolved = true;
+        clearStale(Boolean(pulse));
+        renderSendBar();
+      });
+      if (pulse && wasEmpty) triggerEnter(st.resultGrid, "lass-result-enter");
       return true;
     } catch (err) {
       const e = /** @type {any} */ (err);
@@ -272,17 +303,21 @@
   function loadPresetAt(idx, animate) {
     const count = root.LASS.presets.getPresetCount("matrices"), p = root.LASS.presets.getPreset("matrices", idx);
     st.presetIdx = idx; st.edited = false; st.combOp = "+";
-    if (st.cInput) st.cInput.value = String(p.c || "1");
-    if (st.dInput) st.dInput.value = String(p.d || "1");
-    if (st.expStepper) st.expStepper.setValue(Number(p.k || 2), true);
-    if (st.idStepper && Array.isArray(p.A)) st.idStepper.setValue(p.A.length, true);
-    setMode(p.mode || "multiply", false);
-    st.inputA.setMatrix(p.A, { animate }); st.inputB.setMatrix(p.B, { animate });
-    st.rail.setPresetMeta((idx % count) + 1, p.title); solve(animate);
+    const apply = () => {
+      if (st.cInput) st.cInput.value = String(p.c || "1");
+      if (st.dInput) st.dInput.value = String(p.d || "1");
+      if (st.expStepper) st.expStepper.setValue(Number(p.k || 2), true);
+      if (st.idStepper && Array.isArray(p.A)) st.idStepper.setValue(p.A.length, true);
+      setMode(p.mode || "multiply", false);
+      st.inputA.setMatrix(p.A, { animate }); st.inputB.setMatrix(p.B, { animate });
+      st.rail.setPresetMeta((idx % count) + 1, p.title);
+    };
+    if (animate) glide(st.inputCard, apply);
+    else apply();
+    solve(animate);
   }
   function handleClear() {
     const motion = root.LASS && root.LASS.matrixMotion ? root.LASS.matrixMotion : null;
-    if (st.mode !== "identity" && motion && typeof motion.isWithinWaveCooldown === "function" && st.inputA && motion.isWithinWaveCooldown(st.inputA.gridEl)) return;
     if (root.LASS && root.LASS.sfx) root.LASS.sfx.clear();
     clearAllErrors(); root.LASS.main.clearToast(); st.edited = true; st.combOp = "+";
     if (st.rail) st.rail.captionEl.textContent = "Cleared";
@@ -297,14 +332,16 @@
           silentSfx: true
         });
       }
-      const dA = st.inputA.getDimensions();
-      if (st.mode === "power" && dA.rows !== dA.cols) st.inputA.resize(dA.rows, dA.rows, { animate: true });
-      st.inputA.clear({ animate: true, silentSfx: true });
-      if (st.mode === "combination") {
-        const curA = st.inputA.getDimensions(), curB = st.inputB.getDimensions();
-        if (curA.rows !== curB.rows || curA.cols !== curB.cols) st.inputB.resize(curA.rows, curA.cols, { animate: true });
-      }
-      st.inputB.clear({ animate: true, silentSfx: true });
+      glide(st.inputCard, () => {
+        const dA = st.inputA.getDimensions();
+        if (st.mode === "power" && dA.rows !== dA.cols) st.inputA.resize(dA.rows, dA.rows, { animate: true });
+        st.inputA.clear({ animate: true, silentSfx: true });
+        if (st.mode === "combination") {
+          const curA = st.inputA.getDimensions(), curB = st.inputB.getDimensions();
+          if (curA.rows !== curB.rows || curA.cols !== curB.cols) st.inputB.resize(curA.rows, curA.cols, { animate: true });
+        }
+        st.inputB.clear({ animate: true, silentSfx: true });
+      });
     }
     solve(true);
   }
@@ -312,8 +349,10 @@
   function receiveMatrix(M) {
     if (!st.mounted || !st.inputA) return;
     const valid = root.LASS.matrices.validateMatrix(M, { maxRows: 6, maxCols: 6 });
-    if (st.mode === "identity") setMode("classify", false);
-    clearAllErrors(); root.LASS.main.clearToast(); st.inputA.setMatrix(valid, { animate: true });
+    glide(st.inputCard, () => {
+      if (st.mode === "identity") setMode("classify", false);
+      clearAllErrors(); root.LASS.main.clearToast(); st.inputA.setMatrix(valid, { animate: true });
+    });
     const r = valid.length, c = valid[0].length, dB = st.inputB.getDimensions();
     if (st.mode === "classify" || st.mode === "multiply" || (st.mode === "power" && r === c) || (st.mode === "combination" && dB.rows === r && dB.cols === c)) solve(true);
     else markStale();
@@ -340,6 +379,7 @@
     headBar.appendChild(pillBar);
 
     const grid = el("div", "lass-matrices-grid"), inputCard = el("section", "lass-card"), inHeader = el("div", "lass-card-header"), tools = el("div", "lass-header-tools");
+    st.inputCard = inputCard;
     grid.id = "lass-matrices-panel"; grid.setAttribute("role", "tabpanel"); st.panelEl = grid;
     st.powerParamsEl = el("div", "lass-matrix-params"); st.idParamsEl = el("div", "lass-matrix-params");
     st.expStepper = matrixInput.createStepper({ label: "Exponent k", ariaName: "exponent k", min: 1, max: 12, initial: 2, onChange: onUserEdit });

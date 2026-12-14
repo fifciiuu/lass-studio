@@ -27,6 +27,7 @@
     edited: false,
     lastExportMatrix: [],
     matrixA: null,
+    inputCardEl: null,
     controlRail: null,
     stageCtrl: null,
     badgeSlotEl: null,
@@ -96,16 +97,29 @@
     st.dockCardEl.classList.toggle("is-stage-dimmed", st.mode === "reduction" && Boolean(dimmed));
   }
 
+  /** Glide element height cleanly via LASS.main.animateHeight. @param {HTMLElement | null} node @param {() => void} fn */
+  function glide(node, fn) {
+    const main = L().main;
+    if (main && typeof main.animateHeight === "function") main.animateHeight(node, fn);
+    else fn();
+  }
+
   /** @param {boolean} stale */
   function setStale(stale) {
     const isStale = Boolean(stale);
     if (st.stageCtrl) st.stageCtrl.setStale(isStale);
     if (st.diagCardEl) st.diagCardEl.classList.toggle("is-stale", isStale);
-    if (st.diagStaleEl) st.diagStaleEl.hidden = !isStale;
+    if (st.diagStaleEl && st.diagStaleEl.hidden !== !isStale) {
+      glide(st.diagCardEl, () => { st.diagStaleEl.hidden = !isStale; });
+    }
     if (st.permCardEl) st.permCardEl.classList.toggle("is-stale", isStale);
-    if (st.permStaleEl) st.permStaleEl.hidden = !isStale;
+    if (st.permStaleEl && st.permStaleEl.hidden !== !isStale) {
+      glide(st.permCardEl, () => { st.permStaleEl.hidden = !isStale; });
+    }
     if (st.dockCardEl) st.dockCardEl.classList.toggle("is-stale", isStale);
-    if (st.dockStaleEl) st.dockStaleEl.hidden = !isStale;
+    if (st.dockStaleEl && st.dockStaleEl.hidden !== !isStale) {
+      glide(st.dockCardEl, () => { st.dockStaleEl.hidden = !isStale; });
+    }
   }
 
   /** Trigger short GPU enter animation cleanly. @param {HTMLElement | null} node @param {string} cls */
@@ -116,12 +130,13 @@
     node.classList.add(cls);
   }
 
-  function pulseAnswerDock() {
+  /** @param {boolean} [wasEmpty] */
+  function pulseAnswerDock(wasEmpty) {
     if (!st.dockCardEl) return;
     st.dockCardEl.classList.remove("lass-solve-pulse");
     void st.dockCardEl.offsetWidth;
     st.dockCardEl.classList.add("lass-solve-pulse");
-    triggerEnter(st.dockBodyEl, "lass-result-enter");
+    if (wasEmpty) triggerEnter(st.dockBodyEl, "lass-result-enter");
   }
 
   /** Recompute committed Nonsingular / Singular status badge on valid square matrices. @param {any[][] | null} parsedMatrix */
@@ -566,26 +581,26 @@
     }
 
     clearToast();
-    setStale(false);
     updateSingularityBadge(parsed.matrix);
+    const dockWasEmpty = !st.dockBodyEl || st.dockBodyEl.childElementCount === 0;
 
     try {
       if (st.mode === "reduction") {
         const res = determinants.determinantReduction(parsed.matrix);
         if (st.stageCtrl) st.stageCtrl.setSteps(res.steps, { bracket: "det" });
-        renderAnswerDock(res, parsed.matrix);
+        glide(st.dockCardEl, () => { setStale(false); renderAnswerDock(res, parsed.matrix); });
       } else if (st.mode === "diagonal3x3") {
         const res = determinants.determinantDiagonal3x3(parsed.matrix);
         applyDockDim(false);
-        renderDiagonalPanel(res);
-        renderAnswerDock(res, parsed.matrix);
+        glide(st.diagCardEl, () => renderDiagonalPanel(res));
+        glide(st.dockCardEl, () => { setStale(false); renderAnswerDock(res, parsed.matrix); });
       } else if (st.mode === "permutation") {
         const res = determinants.determinantPermutation(parsed.matrix);
         applyDockDim(false);
-        renderPermutationPanel(res);
-        renderAnswerDock(res, parsed.matrix);
+        glide(st.permCardEl, () => renderPermutationPanel(res));
+        glide(st.dockCardEl, () => { setStale(false); renderAnswerDock(res, parsed.matrix); });
       }
-      pulseAnswerDock();
+      pulseAnswerDock(dockWasEmpty);
       return true;
     } catch (err) {
       const e = /** @type {any} */ (err);
@@ -593,11 +608,14 @@
       const msg = e && e.message ? e.message : "Unable to evaluate determinant.";
       showToast(msg, code);
       if (code === "UNSUPPORTED_METHOD_SIZE" || code === "SIZE_LIMIT_EXCEEDED") {
-        renderSizeRejection(
-          code === "UNSUPPORTED_METHOD_SIZE" ? "Unsupported Matrix Size" : "Size Limit Exceeded",
-          msg,
-          parsed.matrix
-        );
+        glide(st.dockCardEl, () => {
+          setStale(false);
+          renderSizeRejection(
+            code === "UNSUPPORTED_METHOD_SIZE" ? "Unsupported Matrix Size" : "Size Limit Exceeded",
+            msg,
+            parsed.matrix
+          );
+        });
       }
       return false;
     }
@@ -638,8 +656,12 @@
       st.mode = p.method;
       syncModePillsAndCards();
     }
-    st.matrixA.setMatrix(p.A || p.matrix, { animate });
-    if (st.controlRail) st.controlRail.setPresetMeta(normalized + 1, p.title);
+    const apply = () => {
+      st.matrixA.setMatrix(p.A || p.matrix, { animate });
+      if (st.controlRail) st.controlRail.setPresetMeta(normalized + 1, p.title);
+    };
+    if (animate) glide(st.inputCardEl, apply);
+    else apply();
     solve();
   }
 
@@ -651,8 +673,6 @@
   }
 
   function handleClear() {
-    const motion = L().matrixMotion;
-    if (motion && typeof motion.isWithinWaveCooldown === "function" && st.matrixA && motion.isWithinWaveCooldown(st.matrixA.gridEl)) return;
     if (L().sfx) L().sfx.clear();
     if (st.stageCtrl) st.stageCtrl.stop();
     st.edited = true;
@@ -683,8 +703,10 @@
       st.mode = "reduction";
       syncModePillsAndCards();
     }
-    st.matrixA.setMatrix(M, { animate: false });
-    if (st.controlRail) st.controlRail.setPresetMeta(st.presetIdx + 1, "Received Matrix");
+    glide(st.inputCardEl, () => {
+      st.matrixA.setMatrix(M, { animate: false });
+      if (st.controlRail) st.controlRail.setPresetMeta(st.presetIdx + 1, "Received Matrix");
+    });
     st.edited = true;
     solve();
   }
@@ -736,6 +758,7 @@
 
     // Left Input Card
     const inputCard = el("section", "lass-card");
+    st.inputCardEl = inputCard;
     const inputHead = el("div", "lass-card-header");
     st.badgeSlotEl = el("div", "lass-badge-row");
     st.badgeSlotEl.hidden = true;

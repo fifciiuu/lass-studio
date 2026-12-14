@@ -15,6 +15,12 @@
   const DEFAULT_CLEAR_N = "10";
 
   const getLass = () => root.LASS || {};
+  /** Glide element height cleanly via LASS.main.animateHeight (offsetHeight-only). @param {HTMLElement | null} node @param {() => void} fn */
+  function glide(node, fn) {
+    const main = getLass().main;
+    if (main && typeof main.animateHeight === "function") main.animateHeight(node, fn);
+    else fn();
+  }
   const prefersReducedMotion = () =>
     typeof window !== "undefined" && typeof window.matchMedia === "function" &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -358,7 +364,12 @@
       closeOverridesPopover(true);
     }
     if (dom.simpleLegend) dom.simpleLegend.hidden = !compareSimple;
-    if (dom.resetCustomBtn) dom.resetCustomBtn.hidden = Object.keys(overrides).length === 0;
+    if (dom.resetCustomBtn) {
+      const nextHidden = Object.keys(overrides).length === 0;
+      if (dom.resetCustomBtn.hidden !== nextHidden) {
+        glide(dom.inputCard, () => { dom.resetCustomBtn.hidden = nextHidden; });
+      }
+    }
   }
 
   function pushGraphScene(animate) {
@@ -377,111 +388,119 @@
   function renderAnswerDock(pulse) {
     if (!dom.dockBody || !dom.sendBar || !currentSim) return;
     const { stepRenderer: renderer, main, fraction: fracMod } = getLass();
-    dom.dockBody.replaceChildren();
+    const wasEmpty = dom.dockBody.childElementCount === 0;
 
-    // 1. Exact 2x2 Compound Transition Matrix C & det(C) = 1 + r
-    const matBlock = el("div", "lass-matrix-result-block");
-    const matHead = el("div", "lass-apps-model-head");
-    const recEl = el("span", "lass-apps-recurrence");
-    if (renderer) recEl.appendChild(renderer.renderMathText("v_t = C v_{t-1} + u_t"));
-    else recEl.textContent = "v_t = C v_{t-1} + u_t";
-    matHead.append(el("span", "lass-result-label", "Compound Transition Matrix"), recEl);
+    glide(dom.dockCard, () => {
+      dom.dockBody.replaceChildren();
 
-    const matRow = el("div", "lass-apps-matrix-row");
-    const scroll = el("div", "lass-matrix-scroll");
-    if (renderer) scroll.appendChild(renderer.renderMatrix(currentSim.C, { bracket: "square" }).root);
-    const detBox = el("div", "lass-apps-det-stack");
-    const detLine = el("div", "lass-apps-det-pill");
-    if (renderer) detLine.append(renderer.renderMathText("det(C) = 1 + r = "), document.createTextNode(renderer.formatScalar(currentSim.detC)));
-    else detLine.textContent = `det(C) = 1 + r = ${currentSim.detC.toString()}`;
-    detBox.appendChild(detLine);
-    if (compareSimple) {
-      const detSLine = el("div", "lass-apps-det-sub");
-      if (renderer) detSLine.appendChild(renderer.renderMathText("Simple Shear: det(S) = 1"));
-      else detSLine.textContent = "Simple Shear: det(S) = 1";
-      detBox.appendChild(detSLine);
-    }
-    matRow.append(el("span", "lass-inverse-eq-lhs", "C ="), scroll, detBox);
-    matBlock.append(matHead, matRow);
-    dom.dockBody.appendChild(matBlock);
+      // 1. Exact 2x2 Compound Transition Matrix C & det(C) = 1 + r
+      const matBlock = el("div", "lass-matrix-result-block");
+      const matHead = el("div", "lass-apps-model-head");
+      const recEl = el("span", "lass-apps-recurrence");
+      if (renderer) recEl.appendChild(renderer.renderMathText("v_t = C v_{t-1} + u_t"));
+      else recEl.textContent = "v_t = C v_{t-1} + u_t";
+      matHead.append(el("span", "lass-result-label", "Compound Transition Matrix"), recEl);
 
-    // 2. Compound & optional Simple summary rows
-    const sum = currentSim.summary, nStr = String(sum.horizonYears);
-    dom.dockBody.appendChild(el("div", "lass-result-group-label", `Year ${sum.horizonYears} Compound Summary`));
-
-    /** @param {string} title @param {string} base @param {string | null} sup @param {any} disp @param {boolean} [hero] */
-    const addMetric = (title, base, sup, disp, hero) => {
-      const row = el("div", hero ? "lass-result-item lass-det-hero-row" : "lass-result-item");
-      const lbl = el("span", "lass-result-label");
-      lbl.appendChild(document.createTextNode(`${title} (`));
-      if (renderer) lbl.appendChild(renderer.createSymbol(base, nStr, sup));
-      else lbl.appendChild(document.createTextNode(`${base}_${nStr}`));
-      lbl.appendChild(document.createTextNode(")"));
-      const val = el("div", hero ? "lass-result-value lass-det-hero-val lass-apps-val-stack" : "lass-result-value lass-apps-val-stack");
-      renderGuardedAmount(val, disp);
-      row.append(lbl, val);
-      dom.dockBody.appendChild(row);
-    };
-
-    addMetric("Final Compound Balance", "B", null, sum.display.finalCompoundBalance, true);
-    addMetric("Total Principal Contributed", "P", null, sum.display.totalPrincipal, false);
-    addMetric("Total Compound Interest", "I", null, sum.display.totalCompoundInterest, false);
-
-    if (compareSimple) {
-      dom.dockBody.appendChild(el("div", "lass-result-group-label", "Simple Interest Comparison"));
-      addMetric("Final Simple Balance", "B", "(S)", sum.display.finalSimpleBalance, false);
-      addMetric("Total Simple Interest", "I", "(S)", sum.display.totalSimpleInterest, false);
-      const advRow = el("div", "lass-result-item");
-      const advRight = el("div", "lass-result-right");
-      const advVal = el("div", "lass-result-value lass-apps-val-stack");
-      renderGuardedAmount(advVal, sum.display.compoundingAdvantage);
-      advRight.appendChild(advVal);
-      if (sum.compoundingAdvantage.cmp(0) > 0) advRight.appendChild(el("span", "lass-badge lass-badge-matcha", "Compound Leads"));
-      advRow.append(el("span", "lass-result-label", "Compounding Advantage"), advRight);
-      dom.dockBody.appendChild(advRow);
-    }
-
-    // 3. Send Result To bar piping exact 2x2 matrix C
-    dom.sendBar.replaceChildren();
-    if (main && fracMod) {
-      const targets = [
-        { id: "matrices", label: "Matrices", on: main.hasTab("matrices") },
-        { id: "gaussJordan", label: "Gauss-Jordan", on: main.hasTab("gaussJordan") },
-        { id: "invert", label: "Invert", on: main.hasTab("gaussJordan") && main.hasFeature("gaussJordan.inverse") },
-        { id: "determinant", label: "Determinant", on: main.hasTab("determinants") }
-      ].filter((t) => t.on);
-      if (targets.length > 0) {
-        const sendHead = el("div", "lass-send-head");
-        if (typeof main.createSendIcon === "function") sendHead.appendChild(main.createSendIcon());
-        sendHead.appendChild(el("span", "lass-send-label", "Send Transition Matrix C To"));
-        const wrap = el("div", "lass-send-targets");
-        for (const t of targets) {
-          const btn = /** @type {HTMLButtonElement} */ (el("button", "lass-btn lass-btn-secondary lass-send-btn", t.label));
-          btn.type = "button";
-          btn.dataset.sfx = "custom";
-          btn.addEventListener("click", () => { if (currentSim) main.sendMatrixTo(t.id, fracMod.cloneMatrix(currentSim.C)); });
-          wrap.appendChild(btn);
-        }
-        dom.sendBar.append(sendHead, wrap);
-        dom.sendBar.hidden = false;
-      } else {
-        dom.sendBar.hidden = true;
+      const matRow = el("div", "lass-apps-matrix-row");
+      const scroll = el("div", "lass-matrix-scroll");
+      if (renderer) scroll.appendChild(renderer.renderMatrix(currentSim.C, { bracket: "square" }).root);
+      const detBox = el("div", "lass-apps-det-stack");
+      const detLine = el("div", "lass-apps-det-pill");
+      if (renderer) detLine.append(renderer.renderMathText("det(C) = 1 + r = "), document.createTextNode(renderer.formatScalar(currentSim.detC)));
+      else detLine.textContent = `det(C) = 1 + r = ${currentSim.detC.toString()}`;
+      detBox.appendChild(detLine);
+      if (compareSimple) {
+        const detSLine = el("div", "lass-apps-det-sub");
+        if (renderer) detSLine.appendChild(renderer.renderMathText("Simple Shear: det(S) = 1"));
+        else detSLine.textContent = "Simple Shear: det(S) = 1";
+        detBox.appendChild(detSLine);
       }
-    }
+      matRow.append(el("span", "lass-inverse-eq-lhs", "C ="), scroll, detBox);
+      matBlock.append(matHead, matRow);
+      dom.dockBody.appendChild(matBlock);
+
+      // 2. Compound & optional Simple summary rows
+      const sum = currentSim.summary, nStr = String(sum.horizonYears);
+      dom.dockBody.appendChild(el("div", "lass-result-group-label", `Year ${sum.horizonYears} Compound Summary`));
+
+      /** @param {string} title @param {string} base @param {string | null} sup @param {any} disp @param {boolean} [hero] */
+      const addMetric = (title, base, sup, disp, hero) => {
+        const row = el("div", hero ? "lass-result-item lass-det-hero-row" : "lass-result-item");
+        const lbl = el("span", "lass-result-label");
+        lbl.appendChild(document.createTextNode(`${title} (`));
+        if (renderer) lbl.appendChild(renderer.createSymbol(base, nStr, sup));
+        else lbl.appendChild(document.createTextNode(`${base}_${nStr}`));
+        lbl.appendChild(document.createTextNode(")"));
+        const val = el("div", hero ? "lass-result-value lass-det-hero-val lass-apps-val-stack" : "lass-result-value lass-apps-val-stack");
+        renderGuardedAmount(val, disp);
+        row.append(lbl, val);
+        dom.dockBody.appendChild(row);
+      };
+
+      addMetric("Final Compound Balance", "B", null, sum.display.finalCompoundBalance, true);
+      addMetric("Total Principal Contributed", "P", null, sum.display.totalPrincipal, false);
+      addMetric("Total Compound Interest", "I", null, sum.display.totalCompoundInterest, false);
+
+      if (compareSimple) {
+        dom.dockBody.appendChild(el("div", "lass-result-group-label", "Simple Interest Comparison"));
+        addMetric("Final Simple Balance", "B", "(S)", sum.display.finalSimpleBalance, false);
+        addMetric("Total Simple Interest", "I", "(S)", sum.display.totalSimpleInterest, false);
+        const advRow = el("div", "lass-result-item");
+        const advRight = el("div", "lass-result-right");
+        const advVal = el("div", "lass-result-value lass-apps-val-stack");
+        renderGuardedAmount(advVal, sum.display.compoundingAdvantage);
+        advRight.appendChild(advVal);
+        if (sum.compoundingAdvantage.cmp(0) > 0) advRight.appendChild(el("span", "lass-badge lass-badge-matcha", "Compound Leads"));
+        advRow.append(el("span", "lass-result-label", "Compounding Advantage"), advRight);
+        dom.dockBody.appendChild(advRow);
+      }
+
+      // 3. Send Result To bar piping exact 2x2 matrix C
+      dom.sendBar.replaceChildren();
+      if (main && fracMod) {
+        const targets = [
+          { id: "matrices", label: "Matrices", on: main.hasTab("matrices") },
+          { id: "gaussJordan", label: "Gauss-Jordan", on: main.hasTab("gaussJordan") },
+          { id: "invert", label: "Invert", on: main.hasTab("gaussJordan") && main.hasFeature("gaussJordan.inverse") },
+          { id: "determinant", label: "Determinant", on: main.hasTab("determinants") }
+        ].filter((t) => t.on);
+        if (targets.length > 0) {
+          const sendHead = el("div", "lass-send-head");
+          if (typeof main.createSendIcon === "function") sendHead.appendChild(main.createSendIcon());
+          sendHead.appendChild(el("span", "lass-send-label", "Send Transition Matrix C To"));
+          const wrap = el("div", "lass-send-targets");
+          for (const t of targets) {
+            const btn = /** @type {HTMLButtonElement} */ (el("button", "lass-btn lass-btn-secondary lass-send-btn", t.label));
+            btn.type = "button";
+            btn.dataset.sfx = "custom";
+            btn.addEventListener("click", () => { if (currentSim) main.sendMatrixTo(t.id, fracMod.cloneMatrix(currentSim.C)); });
+            wrap.appendChild(btn);
+          }
+          dom.sendBar.append(sendHead, wrap);
+          dom.sendBar.hidden = false;
+        } else {
+          dom.sendBar.hidden = true;
+        }
+      }
+    });
 
     if (pulse && dom.dockCard && !prefersReducedMotion()) {
       dom.dockCard.classList.remove("lass-solve-pulse");
       void dom.dockCard.offsetWidth;
       dom.dockCard.classList.add("lass-solve-pulse");
-      dom.dockBody.classList.remove("lass-result-enter");
-      void dom.dockBody.offsetWidth;
-      dom.dockBody.classList.add("lass-result-enter");
+      if (wasEmpty) {
+        dom.dockBody.classList.remove("lass-result-enter");
+        void dom.dockBody.offsetWidth;
+        dom.dockBody.classList.add("lass-result-enter");
+      }
     }
   }
 
   function setStale(next) {
     isStale = Boolean(next);
-    if (dom.staleBanner) dom.staleBanner.hidden = !isStale;
+    if (dom.staleBanner && dom.staleBanner.hidden !== !isStale) {
+      glide(dom.dockCard, () => { dom.staleBanner.hidden = !isStale; });
+    }
     if (dom.dockCard) dom.dockCard.classList.toggle("is-stale", isStale);
   }
 
@@ -614,7 +633,6 @@
   /** Clear resets P_0=0, rPct=0, D=0, Delta=0, wipes overrides={}, keeps N=10 (never N=0), and closes popovers via diagonal waveClear. */
   function handleClear() {
     const motion = getLass().matrixMotion;
-    if (motion && typeof motion.isWithinWaveCooldown === "function" && dom.fieldsGrid && motion.isWithinWaveCooldown(dom.fieldsGrid)) return;
     if (getLass().sfx) getLass().sfx.clear();
     closePopover(true);
     closeOverridesPopover(true);
@@ -703,12 +721,14 @@
     initialized = true;
     const { stepRenderer: renderer, canvas2d } = getLass();
     sectionEl.replaceChildren();
+    sectionEl.setAttribute("aria-label", "Interest Simulator Workspace");
 
     const grid = el("div", "lass-apps-grid");
     const leftCol = el("div", "lass-apps-col");
     const inputCard = el("section", "lass-card");
+    dom.inputCard = inputCard;
     const inputHead = el("div", "lass-card-header");
-    inputHead.appendChild(el("h2", "lass-card-heading", "Interest Growth Simulator"));
+    inputHead.appendChild(el("h2", "lass-card-heading", "Interest Simulator"));
 
     const wbBody = el("div", "lass-workbench-body");
     const ctrlCol = el("div", "lass-controls-col");

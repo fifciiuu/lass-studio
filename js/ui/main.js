@@ -11,7 +11,7 @@
     Object.freeze({ id: "matrices", label: "Matrices", moduleKey: "tabMatrices" }),
     Object.freeze({ id: "gaussJordan", label: "Gauss-Jordan", moduleKey: "tabGaussJordan" }),
     Object.freeze({ id: "determinants", label: "Determinants", moduleKey: "tabDeterminants" }),
-    Object.freeze({ id: "applications", label: "Applications", moduleKey: "tabApplications" })
+    Object.freeze({ id: "applications", label: "Interest Simulator", moduleKey: "tabApplications" })
   ]);
 
   const ENABLED_FEATURES = Object.freeze({
@@ -45,7 +45,9 @@
   const STORAGE_SFX_KEY = "lass_sfx";
   const SFX_MASTER_GAIN = 0.18;
   const SFX_TICK_MIN_MS = 45;
-  const SFX_CLEAR_MIN_MS = 180;
+  const SFX_CLEAR_MIN_MS = 140;
+  const HEIGHT_GLIDE_MS = 200;
+  const HEIGHT_FALLBACK_MS = 240;
 
   let activeView = "home";
   let initialized = false;
@@ -61,6 +63,97 @@
 
   /** @type {Record<string, HTMLButtonElement>} */
   const topbarButtons = {};
+  /** @type {WeakMap<HTMLElement, { timer: ReturnType<typeof setTimeout>, onEnd: (e: TransitionEvent) => void }>} */
+  const heightGlideState = new WeakMap();
+  /** @type {Array<Array<() => void>>} */
+  const heightMeasureQueues = [];
+
+  /** @returns {boolean} */
+  function prefersReducedMotion() {
+    return typeof window !== "undefined" && typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+
+  /**
+   * Run fn after the active animateHeight() finishes measuring natural post-mutation height,
+   * or immediately if no animateHeight() measurement is in progress.
+   * @param {() => void} fn
+   */
+  function deferAfterHeightMeasure(fn) {
+    if (typeof fn !== "function") return;
+    if (heightMeasureQueues.length > 0) {
+      heightMeasureQueues[heightMeasureQueues.length - 1].push(fn);
+    } else {
+      fn();
+    }
+  }
+
+  /**
+   * Smoothly glide an element's height from oldH to newH around mutateFn() using offsetHeight only.
+   * Safe no-op animation wrapper in Node VM sandboxes and under prefers-reduced-motion: reduce.
+   * @param {HTMLElement | null | undefined} el
+   * @param {() => void} mutateFn
+   */
+  function animateHeight(el, mutateFn) {
+    if (typeof mutateFn !== "function") return;
+    if (!el || typeof el !== "object" || !el.style || typeof el.offsetHeight !== "number" || typeof document === "undefined") {
+      mutateFn();
+      return;
+    }
+
+    const prev = heightGlideState.get(el);
+    const oldH = el.offsetHeight;
+    if (prev) {
+      clearTimeout(prev.timer);
+      if (typeof el.removeEventListener === "function") el.removeEventListener("transitionend", prev.onEnd);
+      heightGlideState.delete(el);
+    }
+    el.style.transition = "";
+    el.style.height = "";
+    el.style.overflow = "";
+
+    /** @type {Array<() => void>} */
+    const deferred = [];
+    heightMeasureQueues.push(deferred);
+    try {
+      mutateFn();
+    } finally {
+      heightMeasureQueues.pop();
+    }
+
+    const newH = el.offsetHeight;
+    const canGlide = oldH > 0 && newH > 0 && oldH !== newH && !prefersReducedMotion();
+
+    if (canGlide) {
+      el.style.height = `${oldH}px`;
+      el.style.overflow = "hidden";
+      void el.offsetHeight;
+      el.style.transition = `height ${HEIGHT_GLIDE_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+      el.style.height = `${newH}px`;
+
+      let settled = false;
+      const cleanup = () => {
+        if (settled) return;
+        settled = true;
+        const active = heightGlideState.get(el);
+        if (active && active.onEnd === onEnd) heightGlideState.delete(el);
+        clearTimeout(timer);
+        if (typeof el.removeEventListener === "function") el.removeEventListener("transitionend", onEnd);
+        el.style.height = "";
+        el.style.overflow = "";
+        el.style.transition = "";
+      };
+      /** @param {TransitionEvent} e */
+      const onEnd = (e) => {
+        if (e.target === el && e.propertyName === "height") cleanup();
+      };
+      if (typeof el.addEventListener === "function") el.addEventListener("transitionend", onEnd);
+      const timer = setTimeout(cleanup, HEIGHT_FALLBACK_MS);
+      heightGlideState.set(el, { timer, onEnd });
+    }
+
+    for (let i = 0; i < deferred.length; i++) deferred[i]();
+  }
 
   /** Safe localStorage getter (offline file:// & Node vm safe). @param {string} key @returns {string | null} */
   function readPref(key) {
@@ -515,6 +608,7 @@
         homeCards.appendChild(cardBtn);
       }
       const section = document.getElementById(`lass-view-${tab.id}`);
+      if (section) section.setAttribute("aria-label", `${tab.label} Workspace`);
       const mod = LASS[tab.moduleKey];
       if (section && mod && typeof mod.init === "function") {
         mod.init(section);
@@ -638,6 +732,8 @@
     setTheme,
     toggleTheme,
     createSendIcon,
+    animateHeight,
+    deferAfterHeightMeasure,
     hasToast,
     showToast,
     clearToast,

@@ -101,6 +101,10 @@
     let liveChars = [];
     /** @type {string[][] | null} */
     let pendingValues = null;
+    /** @type {ReturnType<typeof setTimeout> | null} */
+    let bracketAnimTimer = null;
+    /** @type {((e: TransitionEvent) => void) | null} */
+    let bracketEndHandler = null;
 
     const editorEl = el("div", "lass-matrix-editor");
     const headEl = el("div", "lass-matrix-editor-head");
@@ -133,6 +137,22 @@
     editorEl.append(headEl, scrollEl);
 
     const getMotion = () => (root.LASS && root.LASS.matrixMotion ? root.LASS.matrixMotion : null);
+    const getMain = () => (root.LASS && root.LASS.main ? root.LASS.main : null);
+
+    function clearBracketAnim() {
+      if (bracketAnimTimer !== null) {
+        clearTimeout(bracketAnimTimer);
+        bracketAnimTimer = null;
+      }
+      if (bracketEndHandler && typeof bracketEl.removeEventListener === "function") {
+        bracketEl.removeEventListener("transitionend", bracketEndHandler);
+        bracketEndHandler = null;
+      }
+      bracketEl.style.transition = "";
+      bracketEl.style.width = "";
+      bracketEl.style.height = "";
+      bracketEl.style.overflow = "";
+    }
 
     /** @param {boolean} allowShrink */
     function syncColWidths(allowShrink) {
@@ -192,12 +212,12 @@
         };
         const onEnd = (/** @type {AnimationEvent} */ e) => { if (e.target === cell) doneEnter(); };
         cell.addEventListener("animationend", onEnd);
-        setTimeout(doneEnter, 220);
+        setTimeout(doneEnter, 260);
       }
       return { cell, inp };
     }
 
-    /** Zero-blink in-place diff-patch resize: keeps all surviving <input> nodes mounted untouched. @param {string[][]} values @param {boolean} animateEnter */
+    /** Zero-blink in-place diff-patch resize: keeps all surviving <input> nodes mounted untouched and smoothly glides brackets. @param {string[][]} values @param {boolean} animateEnter */
     function patchGrid(values, animateEnter) {
       pendingValues = null;
       const motion = getMotion();
@@ -206,6 +226,11 @@
       const oldCols = oldRows > 0 ? cells[0].length : 0;
       const targetR = values.length;
       const targetC = values[0].length;
+      const dimChanged = oldRows > 0 && (targetR !== oldRows || targetC !== oldCols);
+      const reduced = Boolean(motion && typeof motion.prefersReducedMotion === "function" && motion.prefersReducedMotion());
+      const oldW = typeof bracketEl.offsetWidth === "number" ? bracketEl.offsetWidth : 0;
+      const oldH = typeof bracketEl.offsetHeight === "number" ? bracketEl.offsetHeight : 0;
+      clearBracketAnim();
 
       for (let r = 0; r < oldRows; r++) {
         for (let c = 0; c < oldCols; c++) {
@@ -253,6 +278,36 @@
       rowStepper.setValue(rows, true);
       if (colStepper) colStepper.setValue(cols, true);
       syncColWidths(true);
+
+      if (animateEnter && dimChanged && !reduced && oldW > 0 && oldH > 0) {
+        const newW = typeof bracketEl.offsetWidth === "number" ? bracketEl.offsetWidth : 0;
+        const newH = typeof bracketEl.offsetHeight === "number" ? bracketEl.offsetHeight : 0;
+        if (newW > 0 && newH > 0 && (oldW !== newW || oldH !== newH)) {
+          const startFlip = () => {
+            bracketEl.style.width = `${oldW}px`;
+            bracketEl.style.height = `${oldH}px`;
+            bracketEl.style.overflow = "hidden";
+            void bracketEl.offsetWidth;
+            bracketEl.style.transition = "width 200ms cubic-bezier(0.22, 1, 0.36, 1), height 200ms cubic-bezier(0.22, 1, 0.36, 1)";
+            bracketEl.style.width = `${newW}px`;
+            bracketEl.style.height = `${newH}px`;
+            let settled = false;
+            const finishFlip = () => {
+              if (settled) return;
+              settled = true;
+              clearBracketAnim();
+            };
+            bracketEndHandler = (/** @type {TransitionEvent} */ e) => {
+              if (e.target === bracketEl && (e.propertyName === "width" || e.propertyName === "height")) finishFlip();
+            };
+            if (typeof bracketEl.addEventListener === "function") bracketEl.addEventListener("transitionend", bracketEndHandler);
+            bracketAnimTimer = setTimeout(finishFlip, 240);
+          };
+          const main = getMain();
+          if (main && typeof main.deferAfterHeightMeasure === "function") main.deferAfterHeightMeasure(startFlip);
+          else startFlip();
+        }
+      }
     }
 
     /** @param {number} nextR @param {number} nextC @param {{ animate?: boolean, triggerEdit?: boolean }} [cfg] */
@@ -309,7 +364,6 @@
       const motion = getMotion();
       const instant = Boolean(cfg && cfg.animate === false);
       if (motion && typeof motion.waveClear === "function") {
-        if (!instant && typeof motion.isWithinWaveCooldown === "function" && motion.isWithinWaveCooldown(gridEl)) return;
         pendingValues = instant ? null : zeroVals;
         motion.waveClear(gridEl, zeroVals, {
           shrinkAfterSpin: true,
