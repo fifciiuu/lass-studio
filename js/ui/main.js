@@ -512,9 +512,9 @@
 
     const isHome = target === "home";
     const isGuide = target === GUIDE_VIEW.id;
-    const hideTopNav = isHome || isGuide;
     const topbar = document.querySelector(".lass-topbar");
     const topNav = document.getElementById("lass-topbar-nav");
+    const guideTopNav = document.getElementById("lass-guide-topbar-nav");
     const mainEl = document.getElementById("lass-main");
     const homeView = document.getElementById("lass-view-home");
     const homeBtn = document.getElementById("lass-home-btn");
@@ -522,9 +522,10 @@
     // Flip layout classes, topbar state, and all [hidden] attributes synchronously before GPU enter animation
     if (topbar) {
       topbar.classList.toggle("is-home", isHome);
-      topbar.classList.toggle("is-nav-hidden", hideTopNav);
+      topbar.classList.toggle("is-nav-hidden", isHome);
     }
-    if (topNav) topNav.hidden = hideTopNav;
+    if (topNav) topNav.hidden = isHome || isGuide;
+    if (guideTopNav) guideTopNav.hidden = !isGuide;
     if (mainEl) {
       mainEl.classList.toggle("is-home-active", isHome);
       mainEl.classList.toggle("is-workspace-active", !isHome);

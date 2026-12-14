@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * LASS Studio — Home-Only Guide Workspace UI (js/ui/tabGuide.js)
- * Three-subtab stationery guide: Overview & Controls, Workspace Walkthrough, and Group 4 & Credits.
+ * Topbar-switched three-section stationery guide with uniform Group 4 Details modal.
  */
 (function (root) {
   "use strict";
@@ -95,29 +95,68 @@
   const GROUP_MEMBERS = Object.freeze([
     Object.freeze({
       name: "Antonio, Jairell Drake",
-      contribution: "Documentation, Vectors, Inner Products, and 2D Cartesian Plane"
+      contribution: "Documentation, Vectors, Inner Products, and 2D Cartesian Plane",
+      details: Object.freeze([
+        "Compiled the project documentation, user walkthroughs, and mathematical verification records covering all course topics.",
+        "Implemented arbitrary-dimension vector arithmetic, parallelism checks with symmetric zero-vector handling, and linear combination solving through reduced row echelon form.",
+        "Built inner product analysis covering dot products, exact simplified radical norms, unit vector scaling, angle classification, and live verification of the Cauchy-Schwarz, Triangle, and Pythagorean inequalities.",
+        "Built the high-DPI 2D Cartesian Plane renderer with smooth geometric morphing for vectors, the unit circle, parallelograms, head-to-tail chains, and orthogonal right-angle indicators."
+      ])
     }),
     Object.freeze({
       name: "Bernabe, Wilfredo",
-      contribution: "Matrix Operations, Matrix Powers, Classifications, and Matrix Input"
+      contribution: "Matrix Operations, Matrix Powers, Classifications, and Matrix Input",
+      details: Object.freeze([
+        "Implemented exact rational matrix addition, subtraction, linear combinations, multiplication, transposition, identity generation, and whole-number matrix powers up to the twelfth power.",
+        "Built non-exclusive matrix property detection that evaluates square, zero, identity, diagonal, symmetric, skew-symmetric, upper triangular, and lower triangular traits independently.",
+        "Designed the interactive matrix editor with zero-blink in-place resizing from 1\u00D71 to 6\u00D76, smooth bracket expansion, keyboard arrow-cell navigation, and cross-tab matrix forwarding."
+      ])
     }),
     Object.freeze({
       name: "Custodio, AJ Nash",
-      contribution: "Gauss-Jordan Elimination, Echelon Checking, and Matrix Inversion"
+      contribution: "Gauss-Jordan Elimination, Echelon Checking, and Matrix Inversion",
+      details: Object.freeze([
+        "Built the step-by-step elimination solver separating forward row echelon form from full reduced row echelon form, recording every elementary row operation as an inspectable timeline step.",
+        "Implemented an independent four-axiom echelon auditor that verifies leading ones, zero-row placement, stair-step pivot order, and zeroed pivot columns separately.",
+        "Developed parametric solution builders for underdetermined and homogeneous systems, augmented matrix inversion, two-by-two direct shortcuts, elementary matrix factorization, and immediate contradiction detection on inconsistent or singular inputs."
+      ])
     }),
     Object.freeze({
       name: "Dela Cruz, Michael",
-      contribution: "Visual Design, Page Layout, Styling, and Playtesting"
+      contribution: "Visual Design, Page Layout, Styling, and Playtesting",
+      details: Object.freeze([
+        "Established the Warm Milk and Midnight Blueberry stationery design system with full Light and Dark Mode color palettes, layered elevation depth, and semantic mathematical superscript and subscript formatting.",
+        "Designed the fixed-viewport split-pane workbench layout, responsive card grids, custom vector cursors, and accessible reduced-motion fallbacks.",
+        "Led multi-device playtesting across all workspaces, refining visual hierarchy, hover responsiveness, contrast legibility, and navigation clarity."
+      ])
     }),
     Object.freeze({
       name: "Ingalla, Gian Cedric",
-      contribution: "Determinants and Step-by-Step Verification"
+      contribution: "Determinants and Step-by-Step Verification",
+      details: Object.freeze([
+        "Implemented all three course-approved determinant methods without cofactor expansion: extended 3\u00D75 diagonal products, full permutation and inversion-count expansion up to 5\u00D75, and triangular reduction.",
+        "Built unit-pivot prioritization across both row and column swaps to minimize fraction growth during triangular reduction while tracking the live outside scalar multiplier at every step.",
+        "Verified invariant consistency across all methods, confirming exact preservation of determinant scaling rules, multiplicative identities, and early zero-pivot detection."
+      ])
     }),
     Object.freeze({
       name: "Solon, Ian Gabrielle",
-      contribution: "Exact Fraction and Expression Calculations, Interest Simulator, Built-in Sample Problems, and Step Animations"
+      contribution: "Exact Fraction and Expression Calculations, Interest Simulator, Built-in Sample Problems, and Step Animations",
+      details: Object.freeze([
+        "Constructed an exact rational number system over unbounded integers with Euclidean greatest-common-divisor reduction, canonical sign normalization, and overflow-safe decimal conversion across extreme multi-hundred-digit ratios so multi-step eliminations and matrix powers never accumulate floating-point rounding drift.",
+        "Implemented square-free integer factorization and denominator rationalization so vector norms, unit vectors, and rescaled vectors remain in exact radical form whenever possible, automatically combining like radicals and falling back cleanly to four-decimal precision only for incompatible radical sums.",
+        "Designed a recursive-descent expression evaluator supporting linear combinations, nested Euclidean norms, dot products, whole-number exponents, cross-dimension subexpressions, and algebraic type checking that separates scalars from vectors and rejects invalid forms such as scalar-vector addition or negative vector exponents.",
+        "Formulated compound and simple interest schedules as an exact two-by-two state-transition matrix system tracking principal and accrued interest over horizons up to fifty years, verifying transition determinant invariants alongside isolated single-year deposit overrides that leave later scheduled deposits unchanged.",
+        "Curated all thirty course-aligned sample problems verified directly against lecture and midterm solutions, backed by an automated mathematical verification suite testing over a hundred seeded algebraic laws including RREF idempotence, matrix invertibility, elementary factorization reconstruction, Rank-Nullity, Cauchy-Schwarz, Triangle and Pythagorean inequalities, and determinant scaling invariants.",
+        "Built the timeline and transition system driving vertical odometer value updates, over-under row and column swap choreography, diagonal ripple clears, smooth geometric canvas morphing, and offline procedural audio feedback while keeping every intermediate matrix state mathematically faithful."
+      ])
     })
   ]);
+
+  /** @type {((playSfx: boolean, restoreFocus: boolean) => void) | null} */
+  let closeModalRef = null;
+  /** @type {() => boolean} */
+  let isModalOpenRef = () => false;
 
   /** @param {string} tag @param {string} [cls] @param {string} [text] */
   function el(tag, cls, text) {
@@ -156,6 +195,25 @@
     return svg;
   }
 
+  /** Build crisp inline SVG close mark for modal header button. */
+  function createCloseIcon() {
+    const svg = attr(document.createElementNS(SVG_NS, "svg"), [
+      ["width", "14"],
+      ["height", "14"],
+      ["viewBox", "0 0 14 14"],
+      ["fill", "none"],
+      ["aria-hidden", "true"]
+    ]);
+    const path = attr(document.createElementNS(SVG_NS, "path"), [
+      ["d", "M3.5 3.5L10.5 10.5M10.5 3.5L3.5 10.5"],
+      ["stroke", "currentColor"],
+      ["stroke-width", "1.8"],
+      ["stroke-linecap", "round"]
+    ]);
+    svg.appendChild(path);
+    return svg;
+  }
+
   /** Trigger smooth 140ms sub-tab enter motion on a freshly revealed element. @param {HTMLElement} node */
   function playSubtabEnter(node) {
     node.classList.remove("lass-subtab-enter");
@@ -170,44 +228,48 @@
 
     let activeSubtab = "overview";
     let activeWorkspaceId = "vectors";
+    let modalOpen = false;
+    let activeMemberIdx = 0;
+    /** @type {HTMLButtonElement | null} */
+    let lastTriggerBtn = null;
 
-    const head = el("div", "lass-workspace-head");
-    const subtabBar = attr(el("div", "lass-pill-bar"), [
-      ["role", "tablist"],
-      ["aria-label", "Guide sections"]
-    ]);
-
+    // ------------------------------------------------------------------------
+    // Topbar Guide Sub-Tabs (#lass-guide-topbar-nav)
+    // ------------------------------------------------------------------------
+    const guideTopNav = document.getElementById("lass-guide-topbar-nav");
     /** @type {Record<string, HTMLButtonElement>} */
     const subtabBtns = {};
-    SUBTABS.forEach((tab, idx) => {
-      const btn = /** @type {HTMLButtonElement} */ (attr(el("button", "lass-pill", tab.label), [
-        ["type", "button"],
-        ["id", `lass-guide-tab-${tab.id}`],
-        ["role", "tab"],
-        ["aria-controls", `lass-guide-panel-${tab.id}`],
-        ["data-sfx", "custom"]
-      ]));
-      btn.addEventListener("click", () => switchSubtab(tab.id, true));
-      btn.addEventListener("keydown", (e) => {
-        if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-        e.preventDefault();
-        const next = SUBTABS[(idx + (e.key === "ArrowRight" ? 1 : SUBTABS.length - 1)) % SUBTABS.length];
-        switchSubtab(next.id, true);
-        subtabBtns[next.id].focus();
+    if (guideTopNav) {
+      guideTopNav.replaceChildren();
+      SUBTABS.forEach((tab, idx) => {
+        const btn = /** @type {HTMLButtonElement} */ (attr(el("button", "lass-topbar-tab", tab.label), [
+          ["type", "button"],
+          ["id", `lass-guide-tab-${tab.id}`],
+          ["aria-controls", `lass-guide-panel-${tab.id}`],
+          ["data-sfx", "custom"]
+        ]));
+        btn.addEventListener("click", () => switchSubtab(tab.id, true));
+        btn.addEventListener("keydown", (e) => {
+          if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+          e.preventDefault();
+          const next = SUBTABS[(idx + (e.key === "ArrowRight" ? 1 : SUBTABS.length - 1)) % SUBTABS.length];
+          switchSubtab(next.id, true);
+          if (subtabBtns[next.id] && typeof subtabBtns[next.id].focus === "function") {
+            subtabBtns[next.id].focus();
+          }
+        });
+        subtabBtns[tab.id] = btn;
+        guideTopNav.appendChild(btn);
       });
-      subtabBtns[tab.id] = btn;
-      subtabBar.appendChild(btn);
-    });
-    head.appendChild(subtabBar);
+    }
 
     const body = el("div", "lass-guide-body");
 
     // ------------------------------------------------------------------------
     // Sub-Tab 1: Overview & Controls
     // ------------------------------------------------------------------------
-    const overviewPanel = attr(el("div", "lass-guide-panel"), [
+    const overviewPanel = attr(el("section", "lass-guide-panel"), [
       ["id", "lass-guide-panel-overview"],
-      ["role", "tabpanel"],
       ["aria-labelledby", "lass-guide-tab-overview"]
     ]);
 
@@ -230,16 +292,15 @@
     overviewPanel.append(aboutCard, overviewGrid);
 
     // ------------------------------------------------------------------------
-    // Sub-Tab 2: Workspace Walkthrough
+    // Sub-Tab 2: Workspace Walkthrough (5 Workspace Pills Promoted to Top)
     // ------------------------------------------------------------------------
-    const walkthroughPanel = attr(el("div", "lass-guide-panel"), [
+    const walkthroughPanel = attr(el("section", "lass-guide-panel"), [
       ["id", "lass-guide-panel-walkthrough"],
-      ["role", "tabpanel"],
       ["aria-labelledby", "lass-guide-tab-walkthrough"]
     ]);
     walkthroughPanel.hidden = true;
 
-    const wsSelectorWrap = el("div", "lass-guide-ws-selector");
+    const wsSelectorWrap = el("div", "lass-workspace-head lass-guide-ws-selector");
     const wsBar = attr(el("div", "lass-pill-bar lass-guide-ws-bar"), [
       ["role", "tablist"],
       ["aria-label", "Workspace walkthrough selector"]
@@ -261,7 +322,7 @@
         e.preventDefault();
         const next = WORKSPACE_GUIDES[(idx + (e.key === "ArrowRight" ? 1 : WORKSPACE_GUIDES.length - 1)) % WORKSPACE_GUIDES.length];
         selectWorkspace(next.id, true);
-        wsBtns[next.id].focus();
+        if (typeof wsBtns[next.id].focus === "function") wsBtns[next.id].focus();
       });
       wsBtns[ws.id] = btn;
       wsBar.appendChild(btn);
@@ -307,11 +368,10 @@
     walkthroughPanel.append(wsSelectorWrap, detailCard);
 
     // ------------------------------------------------------------------------
-    // Sub-Tab 3: Group 4 & Credits
+    // Sub-Tab 3: Group 4 & Credits + Singleton Details Modal
     // ------------------------------------------------------------------------
-    const creditsPanel = attr(el("div", "lass-guide-panel"), [
+    const creditsPanel = attr(el("section", "lass-guide-panel"), [
       ["id", "lass-guide-panel-credits"],
-      ["role", "tabpanel"],
       ["aria-labelledby", "lass-guide-tab-credits"]
     ]);
     creditsPanel.hidden = true;
@@ -319,17 +379,87 @@
     const creditsHeader = el("h2", "lass-guide-credits-heading", CREDITS_HEADING);
     const creditsGrid = el("div", "lass-guide-credits-grid");
     for (let i = 0; i < GROUP_MEMBERS.length; i++) {
-      const member = GROUP_MEMBERS[i];
+      const memberIdx = i;
+      const member = GROUP_MEMBERS[memberIdx];
       const card = el("article", "lass-card lass-guide-member-card");
       const nameEl = el("h3", "lass-guide-member-name", member.name);
       const contribEl = el("p", "lass-guide-member-contrib", member.contribution);
-      card.append(nameEl, contribEl);
+      const actionsEl = el("div", "lass-guide-member-actions");
+      const detailsBtn = /** @type {HTMLButtonElement} */ (attr(el("button", "lass-btn lass-btn-secondary lass-guide-member-details-btn", "Details"), [
+        ["type", "button"],
+        ["aria-label", `Details for ${member.name}`],
+        ["data-member-index", String(memberIdx)],
+        ["data-sfx", "custom"]
+      ]));
+      detailsBtn.addEventListener("click", () => openModal(memberIdx, detailsBtn));
+      actionsEl.appendChild(detailsBtn);
+      card.append(nameEl, contribEl, actionsEl);
       creditsGrid.appendChild(card);
     }
     creditsPanel.append(creditsHeader, creditsGrid);
 
+    // Reusable Singleton Stationery Details Modal inside #lass-view-guide
+    const modalBackdrop = attr(el("div", "lass-guide-modal-backdrop"), [
+      ["id", "lass-guide-modal-backdrop"],
+      ["aria-hidden", "true"]
+    ]);
+    const modalDialog = attr(el("div", "lass-guide-modal"), [
+      ["id", "lass-guide-modal"],
+      ["role", "dialog"],
+      ["aria-modal", "true"],
+      ["aria-labelledby", "lass-guide-modal-name"]
+    ]);
+
+    const modalHead = el("div", "lass-guide-modal-head");
+    const modalTitleGroup = el("div", "lass-guide-modal-title-group");
+    const modalName = attr(el("h3", "lass-guide-modal-name"), [["id", "lass-guide-modal-name"]]);
+    const modalFocus = attr(el("p", "lass-guide-modal-focus"), [["id", "lass-guide-modal-focus"]]);
+    modalTitleGroup.append(modalName, modalFocus);
+
+    const modalCloseBtn = /** @type {HTMLButtonElement} */ (attr(el("button", "lass-guide-modal-close"), [
+      ["type", "button"],
+      ["id", "lass-guide-modal-close"],
+      ["aria-label", "Close member details"],
+      ["data-sfx", "custom"]
+    ]));
+    modalCloseBtn.appendChild(createCloseIcon());
+    modalCloseBtn.addEventListener("click", () => closeModal(true, true));
+    modalHead.append(modalTitleGroup, modalCloseBtn);
+
+    const modalBody = el("div", "lass-guide-modal-body");
+    const modalSectionLabel = el("h4", "lass-guide-modal-section-label", "Key Contributions");
+    const modalList = el("ul", "lass-guide-modal-list");
+    modalBody.append(modalSectionLabel, modalList);
+
+    const modalFoot = el("div", "lass-guide-modal-foot");
+    const modalPrevBtn = /** @type {HTMLButtonElement} */ (attr(el("button", "lass-btn lass-btn-secondary lass-guide-modal-nav-btn", "Previous"), [
+      ["type", "button"],
+      ["id", "lass-guide-modal-prev"],
+      ["aria-label", "Previous group member"],
+      ["data-sfx", "custom"]
+    ]));
+    const modalCounter = attr(el("span", "lass-guide-modal-counter"), [
+      ["id", "lass-guide-modal-counter"],
+      ["aria-live", "polite"]
+    ]);
+    const modalNextBtn = /** @type {HTMLButtonElement} */ (attr(el("button", "lass-btn lass-btn-secondary lass-guide-modal-nav-btn", "Next"), [
+      ["type", "button"],
+      ["id", "lass-guide-modal-next"],
+      ["aria-label", "Next group member"],
+      ["data-sfx", "custom"]
+    ]));
+    modalPrevBtn.addEventListener("click", () => stepModal(-1));
+    modalNextBtn.addEventListener("click", () => stepModal(1));
+    modalFoot.append(modalPrevBtn, modalCounter, modalNextBtn);
+
+    modalDialog.append(modalHead, modalBody, modalFoot);
+    modalBackdrop.appendChild(modalDialog);
+    modalBackdrop.addEventListener("click", (e) => {
+      if (e.target === modalBackdrop) closeModal(true, true);
+    });
+
     body.append(overviewPanel, walkthroughPanel, creditsPanel);
-    container.append(head, body);
+    container.append(body, modalBackdrop);
 
     /** @type {Record<string, HTMLElement>} */
     const panels = {
@@ -337,6 +467,64 @@
       walkthrough: walkthroughPanel,
       credits: creditsPanel
     };
+
+    /** @param {number} idx */
+    function renderModalMember(idx) {
+      const safeIdx = ((idx % GROUP_MEMBERS.length) + GROUP_MEMBERS.length) % GROUP_MEMBERS.length;
+      activeMemberIdx = safeIdx;
+      const member = GROUP_MEMBERS[safeIdx];
+      modalName.textContent = member.name;
+      modalFocus.textContent = `Focus: ${member.contribution}`;
+      modalList.replaceChildren();
+      for (let i = 0; i < member.details.length; i++) {
+        modalList.appendChild(el("li", "lass-guide-modal-item", member.details[i]));
+      }
+      modalCounter.textContent = `${safeIdx + 1} / ${GROUP_MEMBERS.length}`;
+      if (typeof modalBody.scrollTop === "number") modalBody.scrollTop = 0;
+    }
+
+    /** @param {number} idx @param {HTMLButtonElement | null} [triggerBtn] */
+    function openModal(idx, triggerBtn) {
+      const wasOpen = modalOpen;
+      if (triggerBtn) lastTriggerBtn = triggerBtn;
+      renderModalMember(idx);
+      modalOpen = true;
+      modalBackdrop.classList.add("is-open");
+      modalBackdrop.setAttribute("aria-hidden", "false");
+      if (!wasOpen) {
+        const LASS = root.LASS || {};
+        if (LASS.sfx && typeof LASS.sfx.popover === "function") LASS.sfx.popover(true);
+      }
+      if (typeof modalCloseBtn.focus === "function") modalCloseBtn.focus();
+    }
+
+    /** @param {number} delta */
+    function stepModal(delta) {
+      if (!modalOpen) return;
+      renderModalMember(activeMemberIdx + delta);
+      const LASS = root.LASS || {};
+      if (LASS.sfx && typeof LASS.sfx.tab === "function") LASS.sfx.tab();
+    }
+
+    /** @param {boolean} playSfx @param {boolean} restoreFocus */
+    function closeModal(playSfx, restoreFocus) {
+      if (!modalOpen) return;
+      modalOpen = false;
+      modalBackdrop.classList.remove("is-open");
+      modalBackdrop.setAttribute("aria-hidden", "true");
+      if (playSfx) {
+        const LASS = root.LASS || {};
+        if (LASS.sfx && typeof LASS.sfx.popover === "function") LASS.sfx.popover(false);
+      }
+      const targetFocus = lastTriggerBtn;
+      lastTriggerBtn = null;
+      if (restoreFocus && targetFocus && typeof targetFocus.focus === "function") {
+        targetFocus.focus();
+      }
+    }
+
+    closeModalRef = closeModal;
+    isModalOpenRef = () => modalOpen;
 
     /** @param {string} wsId @param {boolean} playMotion */
     function selectWorkspace(wsId, playMotion) {
@@ -373,15 +561,18 @@
     function switchSubtab(subtabId, playMotion) {
       const targetId = Object.prototype.hasOwnProperty.call(panels, subtabId) ? subtabId : "overview";
       const changed = targetId !== activeSubtab;
+      if (modalOpen) closeModal(false, false);
       activeSubtab = targetId;
 
       for (let i = 0; i < SUBTABS.length; i++) {
         const tab = SUBTABS[i];
         const isSelected = tab.id === targetId;
         const btn = subtabBtns[tab.id];
-        btn.classList.toggle("is-active", isSelected);
-        btn.setAttribute("aria-selected", isSelected ? "true" : "false");
-        btn.tabIndex = isSelected ? 0 : -1;
+        if (btn) {
+          btn.classList.toggle("is-active", isSelected);
+          if (isSelected) btn.setAttribute("aria-current", "page");
+          else btn.removeAttribute("aria-current");
+        }
         panels[tab.id].hidden = !isSelected;
       }
 
@@ -398,11 +589,27 @@
     switchSubtab(activeSubtab, false);
   }
 
+  function onEscape() {
+    if (closeModalRef) closeModalRef(true, true);
+  }
+
+  function onTabDeactivate() {
+    if (closeModalRef) closeModalRef(false, false);
+  }
+
+  /** @returns {boolean} */
+  function isModalOpen() {
+    return isModalOpenRef();
+  }
+
   const api = Object.freeze({
     SUBTABS,
     WORKSPACE_GUIDES,
     GROUP_MEMBERS,
-    init
+    init,
+    onEscape,
+    onTabDeactivate,
+    isModalOpen
   });
 
   if (typeof module !== "undefined" && module.exports) module.exports = api;

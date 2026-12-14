@@ -7,7 +7,7 @@
 (function (root) {
   "use strict";
 
-  const SPIN_MS = 520, SWAP_GLIDE_MS = 520, SWAP_FADE_MS = 160, SWAP_TOTAL_MS = 680, FALLBACK_MS = 600;
+  const SPIN_MS = 520, SWAP_GLIDE_MS = 520, SWAP_FADE_MS = 420, SWAP_TOTAL_MS = 940, FALLBACK_MS = 600;
   const WAVE_STEP_MS = 25, WAVE_COMMIT_MS = 110, WAVE_TOTAL_MS = 280, WAVE_COOLDOWN_MS = 140;
 
   let motionToken = 0, cancelWatermark = 0, lastWaveSfxAt = -Infinity;
@@ -305,7 +305,7 @@
 
   /**
    * 520ms Over-Under Index Card FLIP Swap (Blueberry front lane over Wisteria back lane + dimmed untouched
-   * cells), followed by zero-snap landing and 160ms resting halo clear.
+   * cells), followed by zero-snap landing and 420ms resting halo fade-out.
    * Exported as fadeSwap(gridEl, config) for zero API breakage with timelineStage.js.
    * @param {HTMLElement} gridEl
    * @param {{ kind?: "row" | "col", axis?: "row" | "col", indices: number[], nextValues: string[][], shrinkAfterSpin?: boolean, instant?: boolean, minColChars?: number[], onSettled?: () => void }} config
@@ -380,7 +380,7 @@
       // Zero-snap landing: commit swapped cell values & clear moving classes on the exact same frame
       commitAllCells(st.cells, config.nextValues);
 
-      // Park resting halos on their landing tracks at z-index: 0 and dissolve cleanly over 160ms
+      // Park resting halos on their landing tracks at z-index: 0 and dissolve cleanly over 420ms
       if (frontHalo) {
         frontHalo.style.gridRow = isRow ? String(idxBack + 1) : "1 / -1";
         frontHalo.style.gridColumn = isRow ? "1 / -1" : String(idxBack + 1);
