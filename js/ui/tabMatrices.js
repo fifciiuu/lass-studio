@@ -59,7 +59,7 @@
     inp.value = initial; inp.setAttribute("aria-label", ariaLabel);
     inp.addEventListener("focus", () => inp.select());
     inp.addEventListener("blur", () => { inp.value = inp.value.trim(); });
-    inp.addEventListener("input", onUserEdit);
+    inp.addEventListener("input", () => { inp.classList.remove("lass-cell-error"); onUserEdit(); });
     inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); inp.value = inp.value.trim(); solve(true); } });
     return inp;
   }
@@ -107,7 +107,7 @@
     if (pulse) { st.dockCard.classList.remove("lass-solve-pulse"); void st.dockCard.offsetWidth; st.dockCard.classList.add("lass-solve-pulse"); }
   }
   function onUserEdit() {
-    clearAllErrors(); st.edited = true; if (st.rail) st.rail.captionEl.textContent = "Custom";
+    st.edited = true; if (st.rail) st.rail.captionEl.textContent = "Custom";
     if (root.LASS && root.LASS.main) root.LASS.main.clearToast();
     if (root.LASS && root.LASS.timelineStage && typeof root.LASS.timelineStage.stop === "function") root.LASS.timelineStage.stop();
     markStale();
@@ -281,6 +281,9 @@
     st.rail.setPresetMeta((idx % count) + 1, p.title); solve(animate);
   }
   function handleClear() {
+    const motion = root.LASS && root.LASS.matrixMotion ? root.LASS.matrixMotion : null;
+    if (st.mode !== "identity" && motion && typeof motion.isWithinWaveCooldown === "function" && st.inputA && motion.isWithinWaveCooldown(st.inputA.gridEl)) return;
+    if (root.LASS && root.LASS.sfx) root.LASS.sfx.clear();
     clearAllErrors(); root.LASS.main.clearToast(); st.edited = true; st.combOp = "+";
     if (st.rail) st.rail.captionEl.textContent = "Cleared";
     if (st.cInput) st.cInput.value = "1";
@@ -288,14 +291,20 @@
     syncModeVisibility();
     if (st.mode === "identity") st.idStepper.setValue(2, true);
     else {
+      if (st.mode === "combination" && motion && typeof motion.waveClear === "function" && st.combParamsEl && st.cInput && st.dInput) {
+        motion.waveClear(st.combParamsEl, [], {
+          targets: [{ el: st.cInput, r: 0, c: 0, nextVal: "1" }, { el: st.dInput, r: 0, c: 1, nextVal: "1" }],
+          silentSfx: true
+        });
+      }
       const dA = st.inputA.getDimensions();
       if (st.mode === "power" && dA.rows !== dA.cols) st.inputA.resize(dA.rows, dA.rows, { animate: true });
-      st.inputA.clear({ animate: true });
+      st.inputA.clear({ animate: true, silentSfx: true });
       if (st.mode === "combination") {
         const curA = st.inputA.getDimensions(), curB = st.inputB.getDimensions();
         if (curA.rows !== curB.rows || curA.cols !== curB.cols) st.inputB.resize(curA.rows, curA.cols, { animate: true });
       }
-      st.inputB.clear({ animate: true });
+      st.inputB.clear({ animate: true, silentSfx: true });
     }
     solve(true);
   }
@@ -342,7 +351,7 @@
     st.editorsEl = editors;
     st.rail = matrixInput.createControlRail({
       onSolve: () => { if (solve(true) && root.LASS && root.LASS.sfx) root.LASS.sfx.solve(); },
-      onClear: () => { if (root.LASS && root.LASS.sfx) root.LASS.sfx.clear(); handleClear(); },
+      onClear: () => handleClear(),
       onPreset: () => { if (root.LASS && root.LASS.sfx) root.LASS.sfx.preset(); loadPresetAt(st.edited ? st.presetIdx : (st.presetIdx + 1) % root.LASS.presets.getPresetCount("matrices"), true); }
     });
     st.rail.solveBtn.dataset.sfx = "custom";

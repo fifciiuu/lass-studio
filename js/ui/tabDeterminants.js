@@ -24,6 +24,7 @@
     initialized: false,
     mode: "diagonal3x3",
     presetIdx: 0,
+    edited: false,
     lastExportMatrix: [],
     matrixA: null,
     controlRail: null,
@@ -535,14 +536,20 @@
   }
 
   function handleEdit() {
-    stopMotion();
+    if (st.stageCtrl) st.stageCtrl.stop();
+    st.edited = true;
+    if (st.controlRail) st.controlRail.captionEl.textContent = "Custom";
+    if (st.mode === "diagonal3x3" && st.matrixA && st.matrixA.getDimensions().rows !== 3) {
+      st.mode = "reduction";
+      syncModePillsAndCards();
+    }
     setStale(true);
   }
 
   function solve() {
     const { parser, determinants } = L();
     if (!st.matrixA || !parser || !determinants) return;
-    stopMotion();
+    if (st.stageCtrl) st.stageCtrl.stop();
 
     const parsed = st.matrixA.validateAndParse(parser);
     if (!parsed.ok) {
@@ -623,6 +630,7 @@
     const count = presets.getPresetCount("determinants") || 5;
     const normalized = ((idx % count) + count) % count;
     st.presetIdx = normalized;
+    st.edited = false;
     const p = presets.getPreset("determinants", normalized);
     const animate = !cfg || cfg.animate !== false;
 
@@ -639,14 +647,17 @@
     if (L().sfx) L().sfx.preset();
     const presets = L().presets;
     const count = presets ? presets.getPresetCount("determinants") : 5;
-    loadPreset((st.presetIdx + 1) % count, { animate: true });
+    loadPreset(st.edited ? st.presetIdx : (st.presetIdx + 1) % count, { animate: true });
   }
 
   function handleClear() {
+    const motion = L().matrixMotion;
+    if (motion && typeof motion.isWithinWaveCooldown === "function" && st.matrixA && motion.isWithinWaveCooldown(st.matrixA.gridEl)) return;
     if (L().sfx) L().sfx.clear();
-    stopMotion();
+    if (st.stageCtrl) st.stageCtrl.stop();
+    st.edited = true;
     clearToast();
-    if (st.matrixA) st.matrixA.clear({ animate: true });
+    if (st.matrixA) st.matrixA.clear({ animate: true, silentSfx: true });
     if (st.controlRail) st.controlRail.captionEl.textContent = "Cleared";
     commitBadgeIfValid();
     solve();
@@ -674,6 +685,7 @@
     }
     st.matrixA.setMatrix(M, { animate: false });
     if (st.controlRail) st.controlRail.setPresetMeta(st.presetIdx + 1, "Received Matrix");
+    st.edited = true;
     solve();
   }
 

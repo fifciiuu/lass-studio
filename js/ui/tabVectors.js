@@ -199,7 +199,7 @@
         exprInp.addEventListener("blur", () => { exprInp.value = exprInp.value.trim(); state.expr.expression = exprInp.value; });
         exprInp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); solveCurrent(true, true); } });
         exprInputEl = exprInp; field.append(exprLbl, exprInp);
-        editorsArea.append(row, field, el("div", "lass-input-hint", "Use +, \u2212, *, /, ^, ., and ||...|| \u00B7 Enter to Solve"));
+        editorsArea.append(row, field, el("div", "lass-input-hint", "Use +, \u2212, *, /, ^, (u.v)w, and ||u|| \u00B7 Powers 0 to 12 \u00B7 Enter to Solve"));
       }
       if (state.mode !== "expr") editorsArea.append(row, el("div", "lass-input-hint", "Integers, decimals, or fractions \u00B7 Enter to Solve"));
       const is2D = isCurrent2D();
@@ -325,20 +325,25 @@
 
     function renderCanvas(animate) {
       const st = activeState(), is2D = isCurrent2D();
+      const showUnitCircle = Boolean(hasUnit && is2D && state.visuals.unitCircle);
       setHidden(visualsBar, !is2D); setHidden(noticeEl, is2D); legendEl.replaceChildren();
       if (!st.solved || !is2D || (state.mode !== "expr" && st.solved.dim !== 2)) {
         canvasEl.setAttribute("aria-label", "2D Cartesian Plane available only for two-dimensional vectors");
-        viewport.setScene({ dim: is2D ? 2 : st.dim, aspectLock: true, vectors: [] }, { animate: false }); return;
+        viewport.setScene({ dim: is2D ? 2 : st.dim, aspectLock: true, vectors: [], unitCircle: showUnitCircle, unitCircleProgress: showUnitCircle ? 1 : 0 }, { animate: false }); return;
       }
       const c = readVectorColors();
       const palette = [c.accentDeep, c.matcha, c.ochre, c.inkSecondary, c.accent];
       const labelInks = [c.accentInk, c.matchaInk, c.amberInk, c.vecB, c.accentInk];
-      const vecs = [], headToTail = [];
+      const vecs = [], legendVecs = [], headToTail = [];
       let parallelogram = null, angleArc = null;
       if (state.mode === "ops") {
         const s = state.ops.solved, ux = s.u[0].toNumber(), uy = s.u[1].toNumber(), vx = s.v[0].toNumber(), vy = s.v[1].toNumber();
-        vecs.push({ id: "u", x: ux, y: uy, color: c.accentDeep, labelColor: c.accentInk, label: "u" }, { id: "v", x: vx, y: vy, color: c.matcha, labelColor: c.matchaInk, label: "v" },
-          { id: "sum", x: s.sum[0].toNumber(), y: s.sum[1].toNumber(), color: c.wisteria, labelColor: c.wisteriaInk, label: "u + v" }, { id: "cu", x: s.scaled[0].toNumber(), y: s.scaled[1].toNumber(), color: c.ochre, labelColor: c.amberInk, label: "c u" });
+        const vecU = { id: "u", x: ux, y: uy, color: c.accentDeep, labelColor: c.accentInk, label: "u" };
+        const vecV = { id: "v", x: vx, y: vy, color: c.matcha, labelColor: c.matchaInk, label: "v" };
+        const vecSum = { id: "sum", x: s.sum[0].toNumber(), y: s.sum[1].toNumber(), color: c.wisteria, labelColor: c.wisteriaInk, label: "u + v" };
+        const vecCu = { id: "cu", x: s.scaled[0].toNumber(), y: s.scaled[1].toNumber(), color: c.ochre, labelColor: c.amberInk, label: "c u" };
+        vecs.push(vecCu, vecSum, vecV, vecU);
+        legendVecs.push(vecU, vecV, vecSum, vecCu);
         if (state.visuals.parallelogram) parallelogram = { u: [ux, uy], v: [vx, vy] };
         if (state.visuals.headToTail) headToTail.push({ from: [ux, uy], to: [ux + vx, uy + vy], color: c.matcha });
         if (hasInner && !s.uZero && !s.vZero && !(s.angle && s.angle.degrees === 0)) angleArc = { uId: "u", vId: "v", u: [ux, uy], v: [vx, vy], isOrthogonal: s.isOrth };
@@ -346,6 +351,7 @@
         const s = state.combo.solved;
         s.gens.forEach((g, idx) => vecs.push({ id: `g${idx}`, x: g[0].toNumber(), y: g[1].toNumber(), color: palette[idx % palette.length], labelColor: labelInks[idx % labelInks.length], label: "v" + SUB_DIGITS[idx], subBase: "v", subIdx: idx + 1 }));
         vecs.push({ id: "b", x: s.target[0].toNumber(), y: s.target[1].toNumber(), color: c.vecB, labelColor: c.vecB, label: "b" });
+        legendVecs.push(...vecs);
         if (s.lc.isLinearCombination && s.lc.coefficients) {
           let curX = 0, curY = 0; const terms = [];
           s.lc.coefficients.forEach((coef, idx) => { const tx = coef.toNumber() * s.gens[idx][0].toNumber(), ty = coef.toNumber() * s.gens[idx][1].toNumber(); terms.push([tx, ty]); if (state.visuals.headToTail) headToTail.push({ from: [curX, curY], to: [curX + tx, curY + ty], color: palette[idx % palette.length] }); curX += tx; curY += ty; });
@@ -355,15 +361,17 @@
         const s = state.expr.solved;
         [["u", c.accentDeep, c.accentInk], ["v", c.matcha, c.matchaInk], ["w", c.ochre, c.amberInk], ["z", c.inkSecondary, c.vecB]].forEach(([k, col, ink]) => vecs.push({ id: k, x: s[k][0].toNumber(), y: s[k][1].toNumber(), color: col, labelColor: ink, label: k }));
         if (s.res.kind === "vector" && s.res.dim === 2) vecs.push({ id: "res", x: s.res.approx[0], y: s.res.approx[1], color: c.accent, labelColor: c.accentInk, label: "Result" });
+        legendVecs.push(...vecs);
       }
-      canvasEl.setAttribute("aria-label", `2D Cartesian plane showing ${vecs.map((v) => v.label).join(", ")}`);
-      for (const v of vecs) { const li = el("span", "lass-legend-item"), sw = el("span", "lass-legend-swatch"), txt = el("span"); sw.style.backgroundColor = v.color; if (v.subBase) appendSub(txt, v.subBase, v.subIdx); else txt.textContent = v.label; li.append(sw, txt); legendEl.appendChild(li); }
-      viewport.setScene({ dim: 2, aspectLock: true, vectors: vecs, parallelogram, headToTail, unitCircle: hasUnit && state.visuals.unitCircle, angleArc }, { animate });
+      canvasEl.setAttribute("aria-label", `2D Cartesian plane showing ${legendVecs.map((v) => v.label).join(", ")}`);
+      for (const v of legendVecs) { const li = el("span", "lass-legend-item"), sw = el("span", "lass-legend-swatch"), txt = el("span"); sw.style.backgroundColor = v.color; if (v.subBase) appendSub(txt, v.subBase, v.subIdx); else txt.textContent = v.label; li.append(sw, txt); legendEl.appendChild(li); }
+      viewport.setScene({ dim: 2, aspectLock: true, vectors: vecs, parallelogram, headToTail, unitCircle: showUnitCircle, unitCircleProgress: showUnitCircle ? 1 : 0, angleArc }, { animate });
     }
 
     function syncTabAria() { for (const m of modes) { const act = m.id === state.mode; pillBtns[m.id].classList.toggle("is-active", act); pillBtns[m.id].setAttribute("aria-selected", String(act)); pillBtns[m.id].tabIndex = act ? 0 : -1; } grid.setAttribute("aria-labelledby", `lass-vec-tab-${state.mode}`); }
     function switchMode(nextMode) {
       if (state.mode === nextMode) return;
+      if (root.LASS && root.LASS.matrixMotion) root.LASS.matrixMotion.cancel(editorsArea);
       state.mode = nextMode; syncTabAria(); renderEditors(true);
       editorsArea.classList.remove("lass-subtab-enter"); void editorsArea.offsetWidth; editorsArea.classList.add("lass-subtab-enter");
       dockBody.classList.remove("lass-subtab-enter"); void dockBody.offsetWidth; dockBody.classList.add("lass-subtab-enter");
@@ -372,6 +380,7 @@
     }
     function changeDim(delta) {
       const st = activeState(), next = Math.max(1, Math.min(6, st.dim + delta)); if (next === st.dim) return; st.dim = next;
+      if (root.LASS && root.LASS.matrixMotion) root.LASS.matrixMotion.cancel(editorsArea);
       if (state.mode === "ops") { state.ops.u = resizeArr(state.ops.u, next); state.ops.v = resizeArr(state.ops.v, next); }
       else if (state.mode === "combo") { state.combo.generators = state.combo.generators.map((g) => resizeArr(g, next)); state.combo.target = resizeArr(state.combo.target, next); }
       else for (const k of ["u", "v", "w", "z"]) state.expr[k] = resizeArr(state.expr[k], next);
@@ -379,10 +388,11 @@
     }
 
     dimStp.dec.addEventListener("click", () => changeDim(-1)); dimStp.inc.addEventListener("click", () => changeDim(1));
-    genStp.dec.addEventListener("click", () => { if (state.combo.k > 1) { state.combo.k--; markStale(); renderEditors(true); } });
-    genStp.inc.addEventListener("click", () => { if (state.combo.k < 5) { state.combo.k++; while (state.combo.generators.length < state.combo.k) state.combo.generators.push(resizeArr([], state.combo.dim)); markStale(); renderEditors(true); } });
+    genStp.dec.addEventListener("click", () => { if (state.combo.k > 1) { if (root.LASS && root.LASS.matrixMotion) root.LASS.matrixMotion.cancel(editorsArea); state.combo.k--; markStale(); renderEditors(true); } });
+    genStp.inc.addEventListener("click", () => { if (state.combo.k < 5) { if (root.LASS && root.LASS.matrixMotion) root.LASS.matrixMotion.cancel(editorsArea); state.combo.k++; while (state.combo.generators.length < state.combo.k) state.combo.generators.push(resizeArr([], state.combo.dim)); markStale(); renderEditors(true); } });
     solveBtn.addEventListener("click", () => { if (solveCurrent(true, true) && root.LASS && root.LASS.sfx) root.LASS.sfx.solve(); });
     presetBtn.addEventListener("click", () => {
+      if (root.LASS && root.LASS.matrixMotion) root.LASS.matrixMotion.cancel(editorsArea);
       if (root.LASS && root.LASS.sfx) root.LASS.sfx.preset();
       const grp = state.mode === "expr" ? "innerProduct" : "vectors", st = activeState(), nextIdx = st.edited ? st.presetIdx : (st.presetIdx + 1) % presets.getPresetCount(grp), p = presets.getPreset(grp, nextIdx), dimChanged = st.dim !== p.dim;
       st.presetIdx = nextIdx; st.dim = p.dim; st.caption = p.title; st.edited = false;
@@ -392,6 +402,8 @@
       renderEditors(dimChanged); solveCurrent(true, false);
     });
     clearBtn.addEventListener("click", () => {
+      const motion = root.LASS && root.LASS.matrixMotion ? root.LASS.matrixMotion : null;
+      if (motion && typeof motion.isWithinWaveCooldown === "function" && motion.isWithinWaveCooldown(editorsArea)) return;
       if (root.LASS && root.LASS.sfx) root.LASS.sfx.clear();
       const st = activeState(); st.edited = true; st.caption = "Cleared"; captionEl.textContent = "Cleared";
       /** @type {Array<{ el: HTMLInputElement, r: number, c: number, nextVal: string }>} */
@@ -429,7 +441,6 @@
           solveCurrent(true, false);
         }
       };
-      const motion = root.LASS && root.LASS.matrixMotion ? root.LASS.matrixMotion : null;
       if (motion && typeof motion.waveClear === "function" && targets.length > 0) {
         motion.waveClear(editorsArea, [], { targets, silentSfx: true, onSettled: finishClear });
       } else {
@@ -441,7 +452,13 @@
       window.addEventListener("lass-theme-change", () => renderCanvas(false));
     }
     syncTabAria(); renderEditors(false); solveCurrent(false, false);
-    return Object.freeze({ onTabActivate: () => viewport.onTabActivate(), onTabDeactivate: () => viewport.cancelMorph(true) });
+    return Object.freeze({
+      onTabActivate: () => viewport.onTabActivate(),
+      onTabDeactivate: () => {
+        if (root.LASS && root.LASS.matrixMotion) root.LASS.matrixMotion.cancel(editorsArea);
+        viewport.cancelMorph(true);
+      }
+    });
   }
   let controller = null; root.LASS = root.LASS || {};
   root.LASS.tabVectors = Object.freeze({ init: (c) => { controller = init(c); return controller; }, onTabActivate: () => { if (controller) controller.onTabActivate(); }, onTabDeactivate: () => { if (controller) controller.onTabDeactivate(); } });

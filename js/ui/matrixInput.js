@@ -99,6 +99,8 @@
     let inputs = [];
     /** @type {number[]} */
     let liveChars = [];
+    /** @type {string[][] | null} */
+    let pendingValues = null;
 
     const editorEl = el("div", "lass-matrix-editor");
     const headEl = el("div", "lass-matrix-editor-head");
@@ -146,8 +148,10 @@
       }
     }
 
-    function notifyEdit() {
-      clearErrors();
+    /** @param {HTMLInputElement} [editedInp] */
+    function notifyEdit(editedInp) {
+      if (editedInp) editedInp.classList.remove("lass-cell-error");
+      else clearErrors();
       if (typeof opts.onEdit === "function") opts.onEdit();
     }
 
@@ -195,6 +199,7 @@
 
     /** Zero-blink in-place diff-patch resize: keeps all surviving <input> nodes mounted untouched. @param {string[][]} values @param {boolean} animateEnter */
     function patchGrid(values, animateEnter) {
+      pendingValues = null;
       const motion = getMotion();
       if (motion) motion.cancel(gridEl);
       const oldRows = cells.length;
@@ -278,8 +283,16 @@
       const motion = getMotion();
       if (nr === rows && nc === cols && inputs.length === rows) {
         if (animate && motion) {
-          motion.spinGrid(gridEl, nextVals, { shrinkAfterSpin: true, onSettled: () => { liveChars = motion.computeColChars(nextVals); } });
+          pendingValues = nextVals;
+          motion.spinGrid(gridEl, nextVals, {
+            shrinkAfterSpin: true,
+            onSettled: () => {
+              pendingValues = null;
+              liveChars = motion.computeColChars(nextVals);
+            }
+          });
         } else {
+          pendingValues = null;
           if (motion) motion.cancel(gridEl);
           for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) { inputs[r][c].value = nextVals[r][c]; if (cells[r] && cells[r][c]) cells[r][c].dataset.value = nextVals[r][c]; }
           syncColWidths(true);
@@ -296,13 +309,19 @@
       const motion = getMotion();
       const instant = Boolean(cfg && cfg.animate === false);
       if (motion && typeof motion.waveClear === "function") {
+        if (!instant && typeof motion.isWithinWaveCooldown === "function" && motion.isWithinWaveCooldown(gridEl)) return;
+        pendingValues = instant ? null : zeroVals;
         motion.waveClear(gridEl, zeroVals, {
           shrinkAfterSpin: true,
           instant,
           silentSfx: Boolean(cfg && cfg.silentSfx),
-          onSettled: () => { liveChars = motion.computeColChars(zeroVals); }
+          onSettled: () => {
+            pendingValues = null;
+            liveChars = motion.computeColChars(zeroVals);
+          }
         });
       } else {
+        pendingValues = null;
         for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { inputs[r][c].value = "0"; if (cells[r] && cells[r][c]) cells[r][c].dataset.value = "0"; }
         syncColWidths(true);
       }
@@ -317,8 +336,10 @@
       let firstRow = 1, firstCol = 1;
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
-          const inp = inputs[r][c], raw = inp.value.trim();
-          inp.value = raw;
+          const inp = inputs[r][c];
+          const usePending = Boolean(pendingValues && pendingValues[r] && pendingValues[r][c] !== undefined);
+          const raw = usePending ? String(/** @type {string[][]} */ (pendingValues)[r][c]).trim() : inp.value.trim();
+          if (!usePending) inp.value = raw;
           try { matrix[r][c] = parserMod.parse(raw); inp.classList.remove("lass-cell-error"); }
           catch (err) {
             inp.classList.add("lass-cell-error");
@@ -331,9 +352,9 @@
         : { ok: true, error: null, input: null, row: 0, col: 0, matrix };
     }
 
-    gridEl.addEventListener("focusin", (e) => { if (e.target instanceof HTMLInputElement && !e.target.readOnly) e.target.select(); });
+    gridEl.addEventListener("focusin", (e) => { if (e.target instanceof HTMLInputElement && !e.target.readOnly) { pendingValues = null; e.target.select(); } });
     gridEl.addEventListener("focusout", (e) => { if (e.target instanceof HTMLInputElement && !e.target.readOnly) { e.target.value = e.target.value.trim(); syncColWidths(true); } });
-    gridEl.addEventListener("input", (e) => { if (e.target instanceof HTMLInputElement && !e.target.readOnly) { syncColWidths(false); notifyEdit(); } });
+    gridEl.addEventListener("input", (e) => { if (e.target instanceof HTMLInputElement && !e.target.readOnly) { pendingValues = null; syncColWidths(false); notifyEdit(e.target); } });
     gridEl.addEventListener("keydown", (e) => {
       if (!(e.target instanceof HTMLInputElement) || e.target.readOnly) return;
       const r = Number(e.target.dataset.row), c = Number(e.target.dataset.col);
@@ -365,7 +386,9 @@
     return {
       root: rootEl, editorEl, gridEl, bracketEl, rail,
       getDimensions: () => ({ rows, cols }),
-      getRawValues: () => inputs.map((row) => row.map((inp) => inp.value.trim())),
+      getRawValues: () => inputs.map((row, r) => row.map((inp, c) =>
+        (pendingValues && pendingValues[r] && pendingValues[r][c] !== undefined ? String(pendingValues[r][c]).trim() : inp.value.trim())
+      )),
       resize, setMatrix, clear, clearErrors, validateAndParse, focusCell
     };
   }

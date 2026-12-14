@@ -45,6 +45,7 @@
   const STORAGE_SFX_KEY = "lass_sfx";
   const SFX_MASTER_GAIN = 0.18;
   const SFX_TICK_MIN_MS = 45;
+  const SFX_CLEAR_MIN_MS = 180;
 
   let activeView = "home";
   let initialized = false;
@@ -177,7 +178,7 @@
     },
     clear() {
       const now = Date.now();
-      if (now - lastClearAt < 80) return;
+      if (now - lastClearAt < SFX_CLEAR_MIN_MS) return;
       lastClearAt = now;
       playTone({ type: "sine", f0: 493.88, f1: 392, dur: 0.06, delay: 0, peak: 0.30 });
       playTone({ type: "sine", f0: 369.99, f1: 277.18, dur: 0.085, delay: 0.045, peak: 0.28 });

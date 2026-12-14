@@ -72,7 +72,7 @@
     return neg ? `\u2212${joined}` : joined;
   }
 
-  /** Render formatted 2-decimal balance + guarded <= 14-char exact rational chip via formatExactDisplay() with adaptive big-number scaling. @param {HTMLElement} container @param {any} displayObj */
+  /** Render formatted 2-decimal balance + guarded <= 14-char non-integer exact rational chip with adaptive big-number scaling. @param {HTMLElement} container @param {any} displayObj */
   function renderGuardedAmount(container, displayObj) {
     container.replaceChildren();
     const formatted = formatDecimalWithCommas(displayObj.decimal);
@@ -80,12 +80,12 @@
     if (formatted.length >= 20) decEl.classList.add("is-num-ultra");
     else if (formatted.length >= 14) decEl.classList.add("is-num-compact");
     container.appendChild(decEl);
-    if (displayObj.showExact && displayObj.exact !== null) {
+    if (displayObj.showExact && displayObj.exact !== null && String(displayObj.exact).includes("/")) {
       container.appendChild(el("span", "lass-apps-exact-chip", `Exact: ${String(displayObj.exact).replace(/-/g, "\u2212")}`));
     }
   }
 
-  let initialized = false, compareSimple = true, presetIndex = 0, isStale = false, popoverToken = 0, overridesListOpen = false;
+  let initialized = false, compareSimple = true, presetIndex = 0, isStale = false, isEdited = false, popoverToken = 0, overridesListOpen = false, keyboardYear = 0;
   /** @type {any} */ let viewport = null, currentSim = null;
   let committedParams = { P_0: "5000", rPct: "6", D: "1200", Delta: "0", N: "10" };
   /** @type {Record<string, string>} */ let overrides = {};
@@ -111,7 +111,10 @@
     dom.popover.classList.remove("is-open", "is-switching");
     dom.popover.setAttribute("aria-hidden", "true");
     if (immediate) { void dom.popover.offsetWidth; dom.popover.style.transition = ""; }
-    else if (wasOpen && getLass().sfx) getLass().sfx.popover(false);
+    else {
+      if (wasOpen && getLass().sfx) getLass().sfx.popover(false);
+      if (wasOpen && dom.canvas) dom.canvas.focus({ preventScroll: true });
+    }
   }
 
   /** Populate singleton popover DOM for logical year BEFORE measuring offsetWidth/offsetHeight. @param {number} year */
@@ -139,7 +142,7 @@
     }
   }
 
-  /** Measure offsetWidth/offsetHeight (NEVER getBoundingClientRect), place 12px above or flip 14px below, and clamp to [8, frame-pop-8]. @param {number} year */
+  /** Measure offsetWidth/offsetHeight (NEVER getBoundingClientRect), place above/below or side-anchor so the active point stays visible, and clamp to [8, frame-pop-8]. @param {number} year */
   function positionPopoverForYear(year) {
     if (!dom.popover || !dom.canvasFrame || !viewport || !currentSim || !currentSim.years[year]) return;
     const frameW = dom.canvasFrame.clientWidth, frameH = dom.canvasFrame.clientHeight;
@@ -149,13 +152,37 @@
     const maxLeft = Math.max(CLAMP_PAD_PX, frameW - popW - CLAMP_PAD_PX);
     const maxTop = Math.max(CLAMP_PAD_PX, frameH - popH - CLAMP_PAD_PX);
     let top = anchor.y - popH - POPOVER_ABOVE_GAP;
-    const flipped = top < CLAMP_PAD_PX;
-    if (flipped) top = anchor.y + POPOVER_BELOW_GAP;
-    const left = Math.max(CLAMP_PAD_PX, Math.min(maxLeft, anchor.x - popW / 2));
+    let placement = "above";
+    if (top < CLAMP_PAD_PX) {
+      top = anchor.y + POPOVER_BELOW_GAP;
+      placement = "below";
+    }
+    let left = Math.max(CLAMP_PAD_PX, Math.min(maxLeft, anchor.x - popW / 2));
     top = Math.max(CLAMP_PAD_PX, Math.min(maxTop, top));
+
+    const clearR = 16;
+    const overlapsPoint = anchor.x >= left - clearR && anchor.x <= left + popW + clearR &&
+      anchor.y >= top - clearR && anchor.y <= top + popH + clearR;
+    if (overlapsPoint) {
+      const sideGap = 16;
+      const rightCandidate = anchor.x + sideGap;
+      const leftCandidate = anchor.x - popW - sideGap;
+      if (anchor.x <= frameW * 0.5 && rightCandidate <= maxLeft) {
+        left = Math.max(CLAMP_PAD_PX, rightCandidate);
+        placement = "right";
+      } else if (leftCandidate >= CLAMP_PAD_PX) {
+        left = Math.min(maxLeft, leftCandidate);
+        placement = "left";
+      } else {
+        left = anchor.x <= frameW * 0.5 ? maxLeft : CLAMP_PAD_PX;
+        placement = anchor.x <= frameW * 0.5 ? "right" : "left";
+      }
+      top = Math.max(CLAMP_PAD_PX, Math.min(maxTop, anchor.y - popH / 2));
+    }
+
     dom.popover.style.left = `${Math.round(left)}px`;
     dom.popover.style.top = `${Math.round(top)}px`;
-    dom.popover.dataset.placement = flipped ? "below" : "above";
+    dom.popover.dataset.placement = placement;
   }
 
   function focusDepositIfEditable(year) {
@@ -171,7 +198,10 @@
       dom.overridesPopover.setAttribute("aria-hidden", "true");
     }
     if (dom.customYearsBtn) dom.customYearsBtn.setAttribute("aria-expanded", "false");
-    if (wasOpen && !silent && getLass().sfx) getLass().sfx.popover(false);
+    if (wasOpen && !silent) {
+      if (getLass().sfx) getLass().sfx.popover(false);
+      if (dom.customYearsBtn) dom.customYearsBtn.focus({ preventScroll: true });
+    }
   }
 
   /** Populate sorted overridden year rows inside singleton .lass-overrides-popover. */
@@ -272,6 +302,7 @@
     const token = ++popoverToken;
     clearPendingSwitch();
     openYear = year;
+    keyboardYear = year;
     if (getLass().sfx) getLass().sfx.popover(true);
     if (viewport && typeof viewport.setActiveYear === "function") viewport.setActiveYear(year);
 
@@ -546,6 +577,8 @@
       const key = String(openYear);
       if (val.equals(currentSim.years[openYear].baseDeposit)) delete overrides[key];
       else overrides[key] = val.toString();
+      isEdited = true;
+      if (dom.presetCaption) dom.presetCaption.textContent = "Custom";
       rerunCommittedWithOverrides();
     } catch (err) {
       dom.popDepositInput.classList.add("lass-cell-error");
@@ -560,6 +593,8 @@
     if (!presets) return;
     const count = Math.max(1, presets.getPresetCount("applications"));
     presetIndex = ((idx % count) + count) % count;
+    isEdited = false;
+    keyboardYear = 0;
     const preset = presets.getPreset("applications", presetIndex);
     closePopover(true);
     closeOverridesPopover(true);
@@ -578,11 +613,15 @@
 
   /** Clear resets P_0=0, rPct=0, D=0, Delta=0, wipes overrides={}, keeps N=10 (never N=0), and closes popovers via diagonal waveClear. */
   function handleClear() {
+    const motion = getLass().matrixMotion;
+    if (motion && typeof motion.isWithinWaveCooldown === "function" && dom.fieldsGrid && motion.isWithinWaveCooldown(dom.fieldsGrid)) return;
+    if (getLass().sfx) getLass().sfx.clear();
     closePopover(true);
     closeOverridesPopover(true);
     overrides = {};
+    isEdited = true;
+    keyboardYear = 0;
     if (dom.presetCaption) dom.presetCaption.textContent = "Cleared";
-    const motion = getLass().matrixMotion;
     const targets = [
       { el: fieldInputs.P_0, r: 0, c: 0, nextVal: "0" },
       { el: fieldInputs.rPct, r: 0, c: 1, nextVal: "0" },
@@ -681,17 +720,17 @@
     const presetGroup = el("div", "lass-preset-group");
     dom.presetBtn = /** @type {HTMLButtonElement} */ (el("button", "lass-btn lass-btn-secondary", "Preset 1"));
     dom.presetBtn.type = "button"; dom.presetBtn.dataset.sfx = "custom";
-    dom.presetBtn.addEventListener("click", () => { if (getLass().sfx) getLass().sfx.preset(); applyPreset(presetIndex + 1, true); });
+    dom.presetBtn.addEventListener("click", () => { if (getLass().sfx) getLass().sfx.preset(); applyPreset(isEdited ? presetIndex : presetIndex + 1, true); });
     dom.presetCaption = el("div", "lass-preset-caption");
     presetGroup.append(dom.presetBtn, dom.presetCaption);
 
     const clearBtn = /** @type {HTMLButtonElement} */ (el("button", "lass-btn lass-btn-ghost", "Clear"));
     clearBtn.type = "button"; clearBtn.dataset.sfx = "custom";
-    clearBtn.addEventListener("click", () => { if (getLass().sfx) getLass().sfx.clear(); handleClear(); });
+    clearBtn.addEventListener("click", () => handleClear());
 
     dom.resetCustomBtn = /** @type {HTMLButtonElement} */ (el("button", "lass-btn lass-btn-secondary lass-apps-reset-btn", "Reset Custom Years"));
     dom.resetCustomBtn.type = "button"; dom.resetCustomBtn.hidden = true;
-    dom.resetCustomBtn.addEventListener("click", () => { closePopover(true); closeOverridesPopover(true); overrides = {}; rerunCommittedWithOverrides(); });
+    dom.resetCustomBtn.addEventListener("click", () => { closePopover(true); closeOverridesPopover(true); overrides = {}; isEdited = true; if (dom.presetCaption) dom.presetCaption.textContent = "Custom"; rerunCommittedWithOverrides(); });
     ctrlCol.append(solveBtn, presetGroup, clearBtn, dom.resetCustomBtn);
 
     const fieldsArea = el("div", "lass-apps-inputs-area");
@@ -699,7 +738,7 @@
     dom.fieldsGrid = fieldsGrid;
     const fieldSpecs = [
       { key: "P_0", id: "lass-app-p0", title: "Initial Principal", sym: "P", sub: "0", unit: "0 to 100M" },
-      { key: "rPct", id: "lass-app-rpct", title: "Annual Rate", sym: "r", sub: null, unit: "0% to 50%" },
+      { key: "rPct", id: "lass-app-rpct", title: "Annual Rate", sym: "r", sub: null, unit: "0 to 50 (%)" },
       { key: "D", id: "lass-app-d", title: "Annual Deposit", sym: "D", sub: null, unit: "0 to 10M" },
       { key: "Delta", id: "lass-app-delta", title: "Annual Step-Up", sym: "\u0394", sub: null, unit: "0 to 10M" },
       { key: "N", id: "lass-app-n", title: "Horizon Years", sym: "N", sub: null, unit: "1 to 50" }
@@ -718,7 +757,7 @@
       const inp = createTextInput(fs.id, fs.title, "lass-cell-input lass-apps-input");
       inp.addEventListener("focus", () => inp.select());
       inp.addEventListener("blur", () => { inp.value = inp.value.trim(); });
-      inp.addEventListener("input", () => { inp.classList.remove("lass-cell-error"); closePopover(true); setStale(true); });
+      inp.addEventListener("input", () => { inp.classList.remove("lass-cell-error"); isEdited = true; if (dom.presetCaption) dom.presetCaption.textContent = "Custom"; closePopover(true); setStale(true); });
       inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); runSimulationFromInputs({ animate: true, pulse: true }); } });
       fieldInputs[fs.key] = inp;
       field.append(labelRow, inp);
@@ -759,7 +798,32 @@
 
     dom.canvasFrame = el("div", "lass-canvas-frame lass-apps-canvas-frame");
     const canvas = /** @type {HTMLCanvasElement} */ (el("canvas", "lass-canvas"));
-    canvas.setAttribute("aria-label", "Compound and Simple Interest Growth Graph");
+    canvas.tabIndex = 0;
+    canvas.setAttribute("role", "application");
+    canvas.setAttribute("aria-label", "Compound and Simple Interest Growth Graph. Use Left and Right Arrow keys to select a year and Enter to inspect or edit its deposit.");
+    dom.canvas = canvas;
+    canvas.addEventListener("focus", () => {
+      if (!currentSim || !viewport || typeof viewport.setHoveredYear !== "function") return;
+      keyboardYear = Math.max(0, Math.min(currentSim.params.N, openYear !== null ? openYear : keyboardYear));
+      viewport.setHoveredYear(keyboardYear);
+    });
+    canvas.addEventListener("blur", () => {
+      if (viewport && typeof viewport.setHoveredYear === "function") viewport.setHoveredYear(null);
+    });
+    canvas.addEventListener("keydown", (e) => {
+      if (!currentSim) return;
+      const maxN = currentSim.params.N;
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft" || e.key === "Home" || e.key === "End") {
+        e.preventDefault();
+        if (e.key === "Home") keyboardYear = 0;
+        else if (e.key === "End") keyboardYear = maxN;
+        else keyboardYear = Math.max(0, Math.min(maxN, keyboardYear + (e.key === "ArrowRight" ? 1 : -1)));
+        if (viewport && typeof viewport.setHoveredYear === "function") viewport.setHoveredYear(keyboardYear);
+      } else if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        openPopoverForYear(Math.max(0, Math.min(maxN, keyboardYear)));
+      }
+    });
     dom.popover = buildSingletonPopover();
     dom.canvasFrame.append(canvas, dom.popover);
     dom.overridesPopover = buildOverridesPopover();

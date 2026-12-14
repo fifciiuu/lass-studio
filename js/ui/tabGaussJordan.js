@@ -19,7 +19,7 @@
   /** @type {Record<string, any>} */
   const st = {
     initialized: false, mode: "system", activeModes: [], auditTarget: "rref", inverseMethod: "gaussJordan",
-    useInverseB: false, presetIndex: { system: 0, audit: 4, homogeneous: 4, inverse: 0, factor: 0 },
+    useInverseB: false, edited: false, presetIndex: { system: 0, audit: 4, homogeneous: 4, inverse: 0, factor: 0 },
     lastExportMatrix: [], matrixA: null, controlRail: null, stageCtrl: null, bInputs: [],
     bWrapEl: null, bBracketEl: null, editorsColEl: null, auditPanelEl: null, auditControlsEl: null, inverseControlsEl: null,
     inverseBWrapEl: null, inverseBCheckEl: null, singularityBadgeSlotEl: null, auditBadgeHostEl: null,
@@ -327,7 +327,7 @@
 
     if (solution.consistent && solution.particular) {
       const paramBlock = el("div", "lass-matrix-result-block");
-      paramBlock.appendChild(el("div", "lass-result-label", "Parametric Solution"));
+      paramBlock.appendChild(el("div", "lass-result-label", solution.nullity > 0 ? "Parametric Solution" : "Solution Vector"));
       if (renderer) paramBlock.appendChild(renderer.renderParametricSolution(solution));
       st.dockBodyEl.replaceChildren(
         makeBadgeRow(statusBadge), paramBlock,
@@ -507,7 +507,9 @@
   }
 
   function handleEdit() {
-    stopMotion();
+    if (st.stageCtrl) st.stageCtrl.stop();
+    st.edited = true;
+    if (st.controlRail) st.controlRail.captionEl.textContent = "Custom";
     if (st.matrixA) {
       const dims = st.matrixA.getDimensions();
       if (dims.rows !== st.bInputs.length) syncVectorB(dims.rows);
@@ -519,7 +521,7 @@
   function solve() {
     const { parser, gaussJordan, inversion } = L();
     if (!st.matrixA || !parser || !gaussJordan) return;
-    stopMotion();
+    if (st.stageCtrl) st.stageCtrl.stop();
 
     const parsedA = st.matrixA.validateAndParse(parser);
     const parsedB = needsVectorB() ? validateVectorB() : { ok: true, values: null, error: null, input: null, row: 0 };
@@ -578,6 +580,7 @@
     const group = getPresetGroup(st.mode), count = presets.getPresetCount(group) || 5;
     const normalized = ((idx % count) + count) % count;
     st.presetIndex[st.mode] = normalized;
+    st.edited = false;
     const p = presets.getPreset(group, normalized), animate = !cfg || cfg.animate !== false;
 
     if (st.mode === "inverse") {
@@ -595,16 +598,31 @@
   function handlePresetClick() {
     if (L().sfx) L().sfx.preset();
     const presets = L().presets, count = presets ? presets.getPresetCount(getPresetGroup(st.mode)) : 5;
-    loadPreset((st.presetIndex[st.mode] + 1) % count, { animate: true });
+    const cur = st.presetIndex[st.mode] || 0;
+    loadPreset(st.edited ? cur : (cur + 1) % count, { animate: true });
   }
 
   function handleClear() {
+    const motion = L().matrixMotion;
+    if (motion && typeof motion.isWithinWaveCooldown === "function" && st.matrixA && motion.isWithinWaveCooldown(st.matrixA.gridEl)) return;
     if (L().sfx) L().sfx.clear();
-    stopMotion(); clearAllCellErrors(); clearToast();
+    if (st.stageCtrl) st.stageCtrl.stop();
+    st.edited = true;
+    clearAllCellErrors(); clearToast();
     if (st.matrixA) {
-      st.matrixA.clear({ animate: true });
+      st.matrixA.clear({ animate: true, silentSfx: true });
       const dims = st.matrixA.getDimensions();
-      syncVectorB(dims.rows, Array.from({ length: dims.rows }, () => "0"));
+      if (st.bInputs.length !== dims.rows) {
+        syncVectorB(dims.rows, Array.from({ length: dims.rows }, () => "0"));
+      } else {
+        for (let r = 0; r < st.bInputs.length; r++) st.bInputs[r].value = "0";
+      }
+      if (needsVectorB() && motion && typeof motion.waveClear === "function" && st.bBracketEl && st.bInputs.length > 0) {
+        motion.waveClear(st.bBracketEl, [], {
+          targets: st.bInputs.map((/** @type {HTMLInputElement} */ inp, /** @type {number} */ r) => ({ el: inp, r, c: dims.cols, nextVal: "0" })),
+          silentSfx: true
+        });
+      }
     }
     if (st.controlRail) st.controlRail.captionEl.textContent = "Cleared";
     commitSingularityBadgeIfValid();
@@ -673,6 +691,7 @@
       syncVectorB(dims.rows, Array.from({ length: dims.rows }, () => "0"));
     }
     if (st.controlRail) st.controlRail.setPresetMeta((st.presetIndex[st.mode] || 0) + 1, "Received Matrix");
+    st.edited = true;
     solve();
   }
 
@@ -773,7 +792,15 @@
     });
 
     sysRow.append(st.matrixA.root, st.bWrapEl);
-    editorsCol.appendChild(sysRow);
+    const dimsNode = st.matrixA.editorEl && typeof st.matrixA.editorEl.querySelector === "function"
+      ? st.matrixA.editorEl.querySelector(".lass-matrix-dims")
+      : null;
+    if (dimsNode) {
+      const dimsBar = el("div", "lass-gj-dims-bar");
+      dimsBar.appendChild(dimsNode);
+      editorsCol.appendChild(dimsBar);
+    }
+    editorsCol.append(sysRow, el("div", "lass-input-hint", "Integers, decimals, or fractions \u00b7 Arrow keys \u00b7 Enter to Solve"));
     const bodyRow = el("div", "lass-workbench-body");
     bodyRow.append(st.controlRail.root, editorsCol);
     inputCard.appendChild(bodyRow);

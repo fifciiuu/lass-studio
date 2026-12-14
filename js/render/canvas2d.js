@@ -9,7 +9,7 @@
   const isNode = typeof module !== "undefined" && module.exports;
   const MORPH_MS = 350;
   const HIT_RADIUS_PX = 16;
-  const GROWTH_PAD = Object.freeze({ left: 64, right: 24, top: 24, bottom: 38 });
+  const GROWTH_PAD = Object.freeze({ left: 64, right: 24, top: 24, bottom: 44 });
   const LIGHT_PALETTE = Object.freeze({
     bg: "#FCF9F2",
     grid: "#EDE6D8",
@@ -131,6 +131,15 @@
     return best;
   }
 
+  /** Resolve normalized [0, 1] Unit Circle morph progress from scene flags. @param {any} sc @returns {number} */
+  function readUnitCircleProgress(sc) {
+    if (!sc) return 0;
+    if (typeof sc.unitCircleProgress === "number" && Number.isFinite(sc.unitCircleProgress)) {
+      return Math.max(0, Math.min(1, sc.unitCircleProgress));
+    }
+    return sc.unitCircle ? 1 : 0;
+  }
+
   /** Compute world bounds { xMin, xMax, yMin, yMax } honoring aspectLock (1:1 vectors vs Growth Graph). @param {any} scene @param {number} cssW @param {number} cssH */
   function computeBounds(scene, cssW, cssH) {
     if (scene && scene.mode === "growthGraph") return computeGrowthBounds(scene);
@@ -140,7 +149,7 @@
     if (scene && Array.isArray(scene.vectors)) for (const v of scene.vectors) pts.push([v.x0 || 0, v.y0 || 0], [v.x || 0, v.y || 0]);
     if (scene && scene.parallelogram) { const p = scene.parallelogram; pts.push(p.u, p.v, [p.u[0] + p.v[0], p.u[1] + p.v[1]]); }
     if (scene && Array.isArray(scene.headToTail)) for (const seg of scene.headToTail) pts.push(seg.from, seg.to);
-    if (scene && scene.unitCircle) pts.push([-1.2, -1.2], [1.2, 1.2]);
+    if (scene && readUnitCircleProgress(scene) > 0) pts.push([-1.2, -1.2], [1.2, 1.2]);
     if (scene && Array.isArray(scene.points)) for (const pt of scene.points) pts.push([pt.x, pt.y]);
     if (lock) {
       let maxAbs = 3.2;
@@ -230,7 +239,7 @@
     function drawHaloText(text, x, y, color, w, h, align, font, haloBg) {
       ctx.save(); ctx.font = font || "600 12px 'Segoe UI', Arial, sans-serif";
       ctx.textAlign = align || "center"; ctx.textBaseline = "middle";
-      const cx = Math.max(16, Math.min(w - 16, x)), cy = Math.max(16, Math.min(h - 16, y));
+      const cx = Math.max(16, Math.min(w - 16, x)), cy = Math.max(11, Math.min(h - 9, y));
       ctx.lineJoin = "round"; ctx.lineWidth = 4; ctx.strokeStyle = haloBg || LIGHT_PALETTE.bg;
       ctx.strokeText(text, cx, cy); ctx.fillStyle = color; ctx.fillText(text, cx, cy); ctx.restore();
     }
@@ -261,8 +270,8 @@
       ctx.restore();
 
       for (let i = 0; i < yTicks.length; i++) drawHaloText(fmtBalanceTick(yTicks[i]), plotLeft - 8, proj(0, yTicks[i]).y, pal.label, w, h, "right", monoTickFont, pal.bg);
-      for (let i = 0; i < xTicks.length; i++) drawHaloText(fmtTick(xTicks[i]), proj(xTicks[i], 0).x, plotBottom + 14, pal.label, w, h, "center", monoTickFont, pal.bg);
-      drawHaloText("Year", plotRight - 6, h - 10, pal.inkSecondary, w, h, "right", "600 11px 'Segoe UI', Arial, sans-serif", pal.bg);
+      for (let i = 0; i < xTicks.length; i++) drawHaloText(fmtTick(xTicks[i]), proj(xTicks[i], 0).x, plotBottom + 13, pal.label, w, h, "center", monoTickFont, pal.bg);
+      drawHaloText("Year", (plotLeft + plotRight) / 2, h - 9, pal.inkSecondary, w, h, "center", "600 11px 'Segoe UI', Arial, sans-serif", pal.bg);
       drawHaloText("Balance", plotLeft + 4, 12, pal.inkSecondary, w, h, "left", "600 11px 'Segoe UI', Arial, sans-serif", pal.bg);
 
       const comp = Array.isArray(scene.compoundPoints) ? scene.compoundPoints : [];
@@ -376,6 +385,16 @@
       if (ox >= 0 && ox <= w && oy >= 0 && oy <= h) { ctx.beginPath(); ctx.moveTo(ox, oy - 3.5); ctx.lineTo(ox + 3.5, oy); ctx.lineTo(ox, oy + 3.5); ctx.lineTo(ox - 3.5, oy); ctx.closePath(); ctx.fillStyle = pal.bg; ctx.fill(); ctx.strokeStyle = pal.label; ctx.lineWidth = 1.4; ctx.stroke(); }
       ctx.restore();
 
+      const ucProgress = readUnitCircleProgress(scene);
+      if (ucProgress > 1e-4) {
+        const rx = Math.abs(toScreen(ucProgress, 0, b, w, h)[0] - ox), ry = Math.abs(oy - toScreen(0, ucProgress, b, w, h)[1]);
+        const fillRgb = pal.isDark ? "110, 176, 255" : "231, 242, 254";
+        const fillAlpha = (pal.isDark ? 0.10 : 0.22) * ucProgress;
+        const strokeAlpha = (pal.isDark ? 0.55 : 0.52) * ucProgress;
+        ctx.save(); ctx.beginPath(); ctx.ellipse(ox, oy, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${fillRgb}, ${fillAlpha})`; ctx.fill();
+        ctx.setLineDash([5, 4]); ctx.lineWidth = 1.4; ctx.strokeStyle = `rgba(${accentRgb}, ${strokeAlpha})`; ctx.stroke(); ctx.restore();
+      }
       const axisY = Math.max(16, Math.min(h - 16, oy + 12));
       for (let gx = xStart, c = 0; gx <= b.xMax + 1e-9 && c < 60; gx += step, c++) {
         if (Math.abs(gx) < 1e-9) continue;
@@ -387,12 +406,6 @@
         if (Math.abs(gy) < 1e-9) continue;
         const [, sy] = toScreen(0, gy, b, w, h);
         if (sy > 16 && sy < h - 16) drawHaloText(fmtTick(gy), axisX, sy, pal.label, w, h, "right", undefined, pal.bg);
-      }
-      if (scene.unitCircle) {
-        const rx = Math.abs(toScreen(1, 0, b, w, h)[0] - ox), ry = Math.abs(oy - toScreen(0, 1, b, w, h)[1]);
-        ctx.save(); ctx.beginPath(); ctx.ellipse(ox, oy, rx, ry, 0, 0, Math.PI * 2);
-        ctx.fillStyle = pal.isDark ? "rgba(110, 176, 255, 0.10)" : "rgba(231, 242, 254, 0.22)"; ctx.fill();
-        ctx.setLineDash([5, 4]); ctx.lineWidth = 1.4; ctx.strokeStyle = `rgba(${accentRgb}, ${pal.isDark ? 0.55 : 0.52})`; ctx.stroke(); ctx.restore();
       }
       if (scene.parallelogram) {
         const { u, v } = scene.parallelogram, p0 = toScreen(0, 0, b, w, h), pu = toScreen(u[0], u[1], b, w, h), pv = toScreen(v[0], v[1], b, w, h), puv = toScreen(u[0] + v[0], u[1] + v[1], b, w, h);
@@ -487,7 +500,11 @@
           simplePoints: (currentScene.simplePoints || []).map((/** @type {any} */ p) => ({ ...p }))
         };
         const stepGrowth = (/** @type {number} */ now) => {
-          const t = Math.min(1, (now - morphStart) / MORPH_MS), e = 1 - Math.pow(1 - t, 3), lerp = (a, b) => a + (b - a) * e;
+          const t = Math.min(1, (now - morphStart) / MORPH_MS);
+          if (t >= 1) {
+            activeRafId = 0; morphFrom = null; currentScene = targetScene; drawScene(); return;
+          }
+          const e = 1 - Math.pow(1 - t, 3), lerp = (a, b) => a + (b - a) * e;
           const nC = nextScene.compoundPoints || [], nS = nextScene.simplePoints || [];
           const fCL = Math.max(1, morphFrom.compoundPoints.length - 1), tCL = Math.max(1, nC.length - 1);
           const fSL = Math.max(1, morphFrom.simplePoints.length - 1), tSL = Math.max(1, nS.length - 1);
@@ -498,16 +515,18 @@
             simplePoints: nS.map((/** @type {any} */ tp, /** @type {number} */ i) => ({ ...tp, y: lerp(sampleSeriesY(morphFrom.simplePoints, (i / tSL) * fSL), tp.y) }))
           };
           drawScene();
-          if (t < 1) activeRafId = requestAnimationFrame(stepGrowth);
-          else { activeRafId = 0; morphFrom = null; currentScene = targetScene; drawScene(); }
+          activeRafId = requestAnimationFrame(stepGrowth);
         };
         activeRafId = requestAnimationFrame(stepGrowth);
         return;
       }
 
+      const fromUC = readUnitCircleProgress(currentScene);
+      const toUC = readUnitCircleProgress(nextScene);
       morphFrom = {
         bounds: currentScene.bounds || computeBounds(currentScene, sizeCache.cssW, sizeCache.cssH),
         vectors: (currentScene.vectors || []).map((/** @type {any} */ v) => ({ ...v })),
+        unitCircleProgress: fromUC,
         parallelogram: currentScene.parallelogram
           ? { u: [currentScene.parallelogram.u[0], currentScene.parallelogram.u[1]], v: [currentScene.parallelogram.v[0], currentScene.parallelogram.v[1]] }
           : null,
@@ -518,7 +537,12 @@
       const toB = nextScene.bounds || computeBounds(nextScene, sizeCache.cssW, sizeCache.cssH);
       const fromMap = new Map(morphFrom.vectors.map((/** @type {any} */ v) => [v.id, v]));
       const stepFrame = (/** @type {number} */ now) => {
-        const t = Math.min(1, (now - morphStart) / MORPH_MS), e = 1 - Math.pow(1 - t, 3), lerp = (a, b) => a + (b - a) * e;
+        const t = Math.min(1, (now - morphStart) / MORPH_MS);
+        if (t >= 1) {
+          activeRafId = 0; morphFrom = null; currentScene = targetScene; drawScene(); return;
+        }
+        const e = 1 - Math.pow(1 - t, 3), lerp = (a, b) => a + (b - a) * e;
+        const lerpedUC = lerp(morphFrom.unitCircleProgress, toUC);
         let lerpedPara = null;
         if (nextScene.parallelogram) {
           const fp = morphFrom.parallelogram || { u: [0, 0], v: [0, 0] };
@@ -541,6 +565,8 @@
         currentScene = {
           ...nextScene,
           bounds: { xMin: lerp(morphFrom.bounds.xMin, toB.xMin), xMax: lerp(morphFrom.bounds.xMax, toB.xMax), yMin: lerp(morphFrom.bounds.yMin, toB.yMin), yMax: lerp(morphFrom.bounds.yMax, toB.yMax) },
+          unitCircle: lerpedUC > 1e-4,
+          unitCircleProgress: lerpedUC,
           parallelogram: lerpedPara,
           headToTail: lerpedHeadToTail,
           vectors: (nextScene.vectors || []).map((/** @type {any} */ tv) => {
@@ -549,8 +575,7 @@
           })
         };
         drawScene();
-        if (t < 1) activeRafId = requestAnimationFrame(stepFrame);
-        else { activeRafId = 0; morphFrom = null; currentScene = targetScene; drawScene(); }
+        activeRafId = requestAnimationFrame(stepFrame);
       };
       activeRafId = requestAnimationFrame(stepFrame);
     }
@@ -562,6 +587,11 @@
       let wx = b.xMin + ((clientX - rect.left) / w) * (b.xMax - b.xMin), wy = b.yMax - ((clientY - rect.top) / h) * (b.yMax - b.yMin);
       if (snapStep > 0) { wx = Math.round(wx / snapStep) * snapStep; wy = Math.round(wy / snapStep) * snapStep; }
       return [wx, wy];
+    }
+
+    function setHoveredYear(year) {
+      const next = typeof year === "number" && Number.isInteger(year) ? year : null;
+      if (hoveredYear !== next) { hoveredYear = next; scheduleRedraw(); }
     }
 
     function setActiveYear(year) {
@@ -614,7 +644,7 @@
       window.addEventListener("lass-theme-change", () => { drawScene(); });
     }
 
-    return Object.freeze({ setScene, cancelMorph, screenToWorld, worldToScreen, setActiveYear, onTabActivate: () => { cancelMorph(true); scheduleRedraw(); } });
+    return Object.freeze({ setScene, cancelMorph, screenToWorld, worldToScreen, setActiveYear, setHoveredYear, onTabActivate: () => { cancelMorph(true); scheduleRedraw(); } });
   }
 
   const api = Object.freeze({ HIT_RADIUS_PX, GROWTH_PAD, readThemePalette, niceStep, niceYearStep, fmtBalanceTick, computeGrowthBounds, growthWorldToScreen, hitTestGrowthPoints, computeBounds, createViewport });

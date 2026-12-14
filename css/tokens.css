@@ -27,6 +27,10 @@
   --lass-accent-deep: #2F6FD6;
   --lass-accent-deep-hover: #245BB5;
   --lass-accent-ink: #1F56B0;
+  --lass-btn-primary-top: #2B67C9;
+  --lass-btn-primary-bot: #1F56B0;
+  --lass-btn-primary-hover-top: #2358B2;
+  --lass-btn-primary-hover-bot: #184796;
   --lass-on-accent: #FFFFFF;
   --lass-wisteria: #7667C9;
   --lass-wisteria-ink: #4A3A96;
@@ -130,9 +134,13 @@
   --lass-accent-wash: #1E2E47;
   --lass-sky-glint: #243857;
   --lass-sky-keycap: #4B8DF0;
-  --lass-accent-deep: #3A7BE0;
-  --lass-accent-deep-hover: #4C8BF0;
+  --lass-accent-deep: #85BCFF;
+  --lass-accent-deep-hover: #9AC7FF;
   --lass-accent-ink: #9AC7FF;
+  --lass-btn-primary-top: #2B67C9;
+  --lass-btn-primary-bot: #1F56B0;
+  --lass-btn-primary-hover-top: #3272DA;
+  --lass-btn-primary-hover-bot: #245EC0;
   --lass-on-accent: #FFFFFF;
   --lass-wisteria: #9B8DF2;
   --lass-wisteria-ink: #C0B6FF;

@@ -7,14 +7,16 @@
   "use strict";
 
   const SPIN_MS = 520, SWAP_OUT_MS = 160, SWAP_IN_MS = 240, SWAP_TOTAL_MS = 400, FALLBACK_MS = 600;
-  const WAVE_STEP_MS = 25, WAVE_COMMIT_MS = 110, WAVE_TOTAL_MS = 280;
+  const WAVE_STEP_MS = 25, WAVE_COMMIT_MS = 110, WAVE_TOTAL_MS = 280, WAVE_COOLDOWN_MS = 180;
 
   let motionToken = 0, cancelWatermark = 0;
   /** @type {WeakMap<HTMLElement, number>} */
   const gridTokens = new WeakMap();
   /** @type {WeakMap<HTMLElement, number[]>} */
   const colWidthCache = new WeakMap();
-  /** @type {Set<{ token: number, gridEl: HTMLElement, abort: () => void }>} */
+  /** @type {WeakMap<HTMLElement, number>} */
+  const gridWaveStartAt = new WeakMap();
+  /** @type {Set<{ token: number, gridEl: HTMLElement, kind?: string, abort: () => void }>} */
   const activeRecords = new Set();
 
   /** @returns {boolean} */
@@ -135,12 +137,13 @@
   /** @param {HTMLElement} gridEl */
   function cancelGrid(gridEl) {
     for (const rec of Array.from(activeRecords)) if (rec.gridEl === gridEl) rec.abort();
+    gridWaveStartAt.delete(gridEl);
     if (!gridEl || typeof gridEl.querySelectorAll !== "function") return;
     const leftovers = gridEl.querySelectorAll(".odometer-drum, .lass-swap-halo");
     for (let i = 0; i < leftovers.length; i++) leftovers[i].remove();
     const activeCells = gridEl.querySelectorAll(".lass-cell.is-spinning, .lass-cell.is-clearing");
     for (let i = 0; i < activeCells.length; i++) restoreCell(/** @type {HTMLElement} */ (activeCells[i]));
-    const staleNodes = gridEl.querySelectorAll(".lass-swap-text-out, .lass-swap-text-in, .lass-cell-input.is-clearing");
+    const staleNodes = gridEl.querySelectorAll(".lass-swap-text-out, .lass-swap-text-in, .is-clearing");
     for (let i = 0; i < staleNodes.length; i++) {
       const n = /** @type {HTMLElement} */ (staleNodes[i]);
       n.classList.remove("lass-swap-text-out", "lass-swap-text-in", "is-clearing");
@@ -155,14 +158,17 @@
   function cancel(targetGridEl) {
     if (targetGridEl) { cancelGrid(targetGridEl); return; }
     cancelWatermark = ++motionToken;
-    for (const rec of Array.from(activeRecords)) rec.abort();
+    for (const rec of Array.from(activeRecords)) {
+      gridWaveStartAt.delete(rec.gridEl);
+      rec.abort();
+    }
     activeRecords.clear();
     if (typeof document === "undefined") return;
     const leftovers = document.querySelectorAll(".odometer-drum, .lass-swap-halo");
     for (let i = 0; i < leftovers.length; i++) leftovers[i].remove();
     const activeCells = document.querySelectorAll(".lass-cell.is-spinning, .lass-cell.is-clearing");
     for (let i = 0; i < activeCells.length; i++) restoreCell(/** @type {HTMLElement} */ (activeCells[i]));
-    const staleNodes = document.querySelectorAll(".lass-swap-text-out, .lass-swap-text-in, .lass-cell-input.is-clearing");
+    const staleNodes = document.querySelectorAll(".lass-swap-text-out, .lass-swap-text-in, .is-clearing");
     for (let i = 0; i < staleNodes.length; i++) {
       const n = /** @type {HTMLElement} */ (staleNodes[i]);
       n.classList.remove("lass-swap-text-out", "lass-swap-text-in", "is-clearing");
@@ -397,8 +403,22 @@
   }
 
   /**
-   * Diagonal wave clear (25ms * (r + c) stagger + warm-oat wipe flash).
-   * Works on both .lass-cell matrix grids (matrixInput) and flexible .lass-cell-input grids (tabVectors, tabApplications).
+   * Check whether an in-flight waveClear on gridEl is within the spam-safe cooldown window (~180ms).
+   * @param {HTMLElement} gridEl
+   * @returns {boolean}
+   */
+  function isWithinWaveCooldown(gridEl) {
+    const startedAt = gridWaveStartAt.get(gridEl);
+    if (startedAt === undefined || Date.now() - startedAt >= WAVE_COOLDOWN_MS) return false;
+    for (const rec of activeRecords) {
+      if (rec.gridEl === gridEl && rec.kind === "wave") return true;
+    }
+    return false;
+  }
+
+  /**
+   * Full-grid Blueberry diagonal wave clear (25ms * (r + c) stagger across ALL cells, including zeros).
+   * Works on both .lass-cell matrix grids (matrixInput) and flexible input grids (tabVectors, tabApplications).
    * @param {HTMLElement} gridEl
    * @param {string[][]} nextValues
    * @param {{ shrinkAfterSpin?: boolean, instant?: boolean, minColChars?: number[], silentSfx?: boolean, targets?: Array<{ el: HTMLInputElement, r: number, c: number, nextVal: string }>, onSettled?: () => void }} [options]
@@ -406,30 +426,33 @@
   function waveClear(gridEl, nextValues, options) {
     if (!gridEl) return;
     const opts = options || {};
+    if (!opts.instant && isWithinWaveCooldown(gridEl)) return;
     const hasMatrixCells = typeof gridEl.querySelectorAll === "function" && gridEl.querySelectorAll(".lass-cell").length > 0;
 
     if (hasMatrixCells && Array.isArray(nextValues) && nextValues.length > 0) {
       const st = prepareGrid(gridEl, nextValues, opts.minColChars, opts.shrinkAfterSpin !== false);
       /** @type {Array<{ r: number, c: number, cell: HTMLElement, nextVal: string }>} */
-      const changes = [];
+      const waveCells = [];
       for (let r = 0; r < st.rows; r++) {
         for (let c = 0; c < st.cols; c++) {
           const cell = st.cells[r][c];
           if (!cell) continue;
-          const prevVal = st.prevValues[r][c], nextVal = String(nextValues[r][c]).trim();
-          if (prevVal !== nextVal) changes.push({ r, c, cell, nextVal });
+          const nextVal = String(nextValues[r][c]).trim();
+          waveCells.push({ r, c, cell, nextVal });
         }
       }
-      if (opts.instant || prefersReducedMotion() || typeof document === "undefined" || changes.length === 0) {
+      if (opts.instant || prefersReducedMotion() || typeof document === "undefined" || waveCells.length === 0) {
         commitAllCells(st.cells, nextValues);
         applyColWidths(gridEl, st.settledChars);
         if (typeof opts.onSettled === "function") opts.onSettled();
         return;
       }
 
+      if (typeof gridEl.offsetWidth === "number") void gridEl.offsetWidth;
       applyColWidths(gridEl, st.expandedChars);
       const token = ++motionToken;
       gridTokens.set(gridEl, token);
+      gridWaveStartAt.set(gridEl, Date.now());
       let done = false;
       /** @type {number | null} */
       let startRafId = null;
@@ -442,11 +465,12 @@
         if (startRafId !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(startRafId);
         for (let i = 0; i < timers.length; i++) clearTimeout(timers[i]);
         activeRecords.delete(record);
+        gridWaveStartAt.delete(gridEl);
         commitAllCells(st.cells, nextValues);
         applyColWidths(gridEl, st.settledChars);
         if (notify && token > cancelWatermark && gridTokens.get(gridEl) === token && typeof opts.onSettled === "function") opts.onSettled();
       };
-      const record = { token, gridEl, abort: () => finalize(false) };
+      const record = { token, gridEl, kind: "wave", abort: () => finalize(false) };
       activeRecords.add(record);
 
       const beginWave = () => {
@@ -454,8 +478,8 @@
         if (done || token <= cancelWatermark || gridTokens.get(gridEl) !== token) return;
         if (!opts.silentSfx && root.LASS && root.LASS.sfx && typeof root.LASS.sfx.clear === "function") root.LASS.sfx.clear();
         let maxDelay = 0;
-        for (let i = 0; i < changes.length; i++) {
-          const item = changes[i];
+        for (let i = 0; i < waveCells.length; i++) {
+          const item = waveCells[i];
           const delay = WAVE_STEP_MS * (item.r + item.c);
           if (delay > maxDelay) maxDelay = delay;
           const input = /** @type {HTMLInputElement | null} */ (item.cell.querySelector("input"));
@@ -482,7 +506,7 @@
     /** @type {Array<{ el: HTMLInputElement, r: number, c: number, nextVal: string }>} */
     let items = [];
     if (Array.isArray(opts.targets) && opts.targets.length > 0) {
-      items = opts.targets.map((t) => ({ el: t.el, r: t.r, c: t.c, nextVal: String(t.nextVal) }));
+      items = opts.targets.filter((t) => Boolean(t && t.el)).map((t) => ({ el: t.el, r: t.r, c: t.c, nextVal: String(t.nextVal) }));
     } else if (typeof gridEl.querySelectorAll === "function" && Array.isArray(nextValues)) {
       const flatVals = nextValues.reduce((acc, row) => acc.concat(Array.isArray(row) ? row : [row]), /** @type {any[]} */ ([]));
       const cols = Array.isArray(nextValues[0]) && nextValues[0].length > 0 ? nextValues[0].length : 1;
@@ -508,15 +532,16 @@
       }
     };
 
-    const changes = items.filter((it) => it.el && it.el.value.trim() !== it.nextVal.trim());
-    if (opts.instant || prefersReducedMotion() || typeof document === "undefined" || changes.length === 0) {
+    if (opts.instant || prefersReducedMotion() || typeof document === "undefined" || items.length === 0) {
       commitFlexible();
       if (typeof opts.onSettled === "function") opts.onSettled();
       return;
     }
 
+    if (typeof gridEl.offsetWidth === "number") void gridEl.offsetWidth;
     const token = ++motionToken;
     gridTokens.set(gridEl, token);
+    gridWaveStartAt.set(gridEl, Date.now());
     let done = false;
     /** @type {number | null} */
     let startRafId = null;
@@ -529,10 +554,11 @@
       if (startRafId !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(startRafId);
       for (let i = 0; i < timers.length; i++) clearTimeout(timers[i]);
       activeRecords.delete(record);
+      gridWaveStartAt.delete(gridEl);
       commitFlexible();
       if (notify && token > cancelWatermark && gridTokens.get(gridEl) === token && typeof opts.onSettled === "function") opts.onSettled();
     };
-    const record = { token, gridEl, abort: () => finalize(false) };
+    const record = { token, gridEl, kind: "wave", abort: () => finalize(false) };
     activeRecords.add(record);
 
     const beginWave = () => {
@@ -540,8 +566,8 @@
       if (done || token <= cancelWatermark || gridTokens.get(gridEl) !== token) return;
       if (!opts.silentSfx && root.LASS && root.LASS.sfx && typeof root.LASS.sfx.clear === "function") root.LASS.sfx.clear();
       let maxDelay = 0;
-      for (let i = 0; i < changes.length; i++) {
-        const item = changes[i];
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
         const delay = WAVE_STEP_MS * (item.r + item.c);
         if (delay > maxDelay) maxDelay = delay;
         lockInput(item.el);
@@ -560,8 +586,8 @@
   }
 
   const api = Object.freeze({
-    SPIN_MS, SWAP_OUT_MS, SWAP_IN_MS, SWAP_TOTAL_MS, FALLBACK_MS, WAVE_STEP_MS, WAVE_COMMIT_MS, WAVE_TOTAL_MS,
-    prefersReducedMotion, placeCell, computeColChars, buildColTemplate, applyColWidths, spinGrid, fadeSwap, waveClear, cancel
+    SPIN_MS, SWAP_OUT_MS, SWAP_IN_MS, SWAP_TOTAL_MS, FALLBACK_MS, WAVE_STEP_MS, WAVE_COMMIT_MS, WAVE_TOTAL_MS, WAVE_COOLDOWN_MS,
+    prefersReducedMotion, isWithinWaveCooldown, placeCell, computeColChars, buildColTemplate, applyColWidths, spinGrid, fadeSwap, waveClear, cancel
   });
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else { root.LASS = root.LASS || {}; root.LASS.matrixMotion = api; }
