@@ -188,6 +188,8 @@
     let liveGridEl = null;
     /** @type {HTMLElement | null} */
     let liveWrapEl = null;
+    /** @type {HTMLElement | null} */
+    let liveFactorEl = null;
 
     // Outer stationery card
     const cardEl = document.createElement("section");
@@ -436,14 +438,23 @@
       noteEl.classList.toggle("is-contradiction", step.opType === "CONTRADICTION");
     }
 
-    function syncOutsideFactor(step) {
+    /** @param {TimelineStep | null} step @param {boolean} [instant] */
+    function syncOutsideFactor(step, instant) {
       if (!liveWrapEl) return;
       const renderer = getRenderer();
-      const existing = liveWrapEl.querySelector(".lass-factor-pill");
-      if (existing) existing.remove();
+      const targetPill = liveFactorEl || (typeof liveWrapEl.querySelector === "function" ? liveWrapEl.querySelector(".lass-factor-pill") : null);
+      if (targetPill && renderer && typeof renderer.updateFactorPill === "function") {
+        renderer.updateFactorPill(targetPill, step ? step.factor : undefined, { instant: Boolean(instant) });
+        return;
+      }
+      if (targetPill) targetPill.remove();
+      liveFactorEl = null;
       if (renderer && step && step.factor !== undefined) {
         const nextPill = renderer.renderFactorPill(step.factor);
-        if (nextPill) liveWrapEl.insertBefore(nextPill, liveWrapEl.firstChild);
+        if (nextPill) {
+          liveWrapEl.insertBefore(nextPill, liveWrapEl.firstChild);
+          liveFactorEl = nextPill;
+        }
       }
     }
 
@@ -451,6 +462,7 @@
       matrixScrollEl.replaceChildren();
       liveGridEl = null;
       liveWrapEl = null;
+      liveFactorEl = null;
       if (!step) return;
       const renderer = getRenderer();
       if (!renderer) return;
@@ -462,6 +474,7 @@
         bracket,
         splitCol: step.splitCol,
         factor: step.factor,
+        stageFactorSlot: bracket === "det",
         culpritRows: step.culpritRows,
         culpritCols: step.culpritCols,
         culpritColsFromDiag: bracket === "det",
@@ -471,6 +484,7 @@
       });
       liveWrapEl = built.root;
       liveGridEl = built.gridEl;
+      liveFactorEl = built.factorEl || (built.root && typeof built.root.querySelector === "function" ? built.root.querySelector(".lass-factor-pill") : null);
       matrixScrollEl.appendChild(built.root);
     }
 
@@ -591,7 +605,7 @@
 
       const useInstant = Boolean(optsRun.instant || !motion || motion.prefersReducedMotion());
       updateStepHeaderAndNote(nextStep, clamped);
-      syncOutsideFactor(nextStep);
+      syncOutsideFactor(nextStep, useInstant);
 
       const finish = () => {
         if (optsRun.token !== undefined && optsRun.token !== playToken) return;
@@ -770,6 +784,7 @@
         matrixScrollEl.replaceChildren();
         liveGridEl = null;
         liveWrapEl = null;
+        liveFactorEl = null;
         updateStepHeaderAndNote(null, 0);
         syncCompletionAura(null, false, false);
       }

@@ -27,12 +27,53 @@
   grid-template-rows: auto 1fr;
   height: 100dvh;
   overflow: hidden;
+  color-scheme: light;
   background-color: var(--lass-bg);
   background-image:
     radial-gradient(640px 420px at 8% 6%, var(--lass-shell-glow-1) 0%, transparent 72%),
     radial-gradient(620px 420px at 92% 94%, var(--lass-shell-glow-2) 0%, transparent 72%),
     radial-gradient(var(--lass-paper-dot) 1px, transparent 1px);
   background-size: 100% 100%, 100% 100%, 20px 20px;
+}
+
+[data-theme="dark"] .lass-shell {
+  color-scheme: dark;
+}
+
+/* Universal Warm Milk / Midnight Blueberry Thin Stationery Scrollbars */
+.lass-shell,
+.lass-shell * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--lass-border-strong) transparent;
+}
+
+.lass-shell::-webkit-scrollbar,
+.lass-shell *::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.lass-shell::-webkit-scrollbar-track,
+.lass-shell *::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.lass-shell::-webkit-scrollbar-thumb,
+.lass-shell *::-webkit-scrollbar-thumb {
+  background-color: var(--lass-border-strong);
+  border-radius: var(--lass-radius-pill);
+  border: 1px solid transparent;
+  background-clip: content-box;
+}
+
+.lass-shell::-webkit-scrollbar-thumb:hover,
+.lass-shell *::-webkit-scrollbar-thumb:hover {
+  background-color: var(--lass-accent);
+}
+
+.lass-shell::-webkit-scrollbar-corner,
+.lass-shell *::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 /* Single-Row Pinned Topbar */
@@ -97,7 +138,7 @@
   outline-offset: 2px;
 }
 
-.lass-topbar-nav {
+.lass-shell .lass-topbar-nav {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -106,7 +147,7 @@
   scrollbar-width: none;
 }
 
-.lass-topbar-nav::-webkit-scrollbar {
+.lass-shell .lass-topbar-nav::-webkit-scrollbar {
   display: none;
 }
 
@@ -118,26 +159,6 @@
   min-width: 0;
   min-height: 0;
   position: relative;
-}
-
-.lass-main::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
-}
-
-.lass-main::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.lass-main::-webkit-scrollbar-thumb {
-  background-color: var(--lass-border-strong);
-  border-radius: var(--lass-radius-pill);
-  border: 2px solid transparent;
-  background-clip: content-box;
-}
-
-.lass-main::-webkit-scrollbar-thumb:hover {
-  background-color: var(--lass-accent);
 }
 
 /* Minimalist Home View (2-Row x 3-Column Desktop Grid) */
@@ -294,46 +315,6 @@
     gap: 10px;
   }
 
-  .lass-vectors-col::-webkit-scrollbar,
-  .lass-matrices-col::-webkit-scrollbar,
-  .lass-gj-col::-webkit-scrollbar,
-  .lass-det-col::-webkit-scrollbar,
-  .lass-apps-col::-webkit-scrollbar,
-  .lass-guide-body::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
-  }
-
-  .lass-vectors-col::-webkit-scrollbar-track,
-  .lass-matrices-col::-webkit-scrollbar-track,
-  .lass-gj-col::-webkit-scrollbar-track,
-  .lass-det-col::-webkit-scrollbar-track,
-  .lass-apps-col::-webkit-scrollbar-track,
-  .lass-guide-body::-webkit-scrollbar-track {
-    background: transparent;
-  }
-
-  .lass-vectors-col::-webkit-scrollbar-thumb,
-  .lass-matrices-col::-webkit-scrollbar-thumb,
-  .lass-gj-col::-webkit-scrollbar-thumb,
-  .lass-det-col::-webkit-scrollbar-thumb,
-  .lass-apps-col::-webkit-scrollbar-thumb,
-  .lass-guide-body::-webkit-scrollbar-thumb {
-    background-color: var(--lass-border-strong);
-    border-radius: var(--lass-radius-pill);
-    border: 1px solid transparent;
-    background-clip: content-box;
-  }
-
-  .lass-vectors-col::-webkit-scrollbar-thumb:hover,
-  .lass-matrices-col::-webkit-scrollbar-thumb:hover,
-  .lass-gj-col::-webkit-scrollbar-thumb:hover,
-  .lass-det-col::-webkit-scrollbar-thumb:hover,
-  .lass-apps-col::-webkit-scrollbar-thumb:hover,
-  .lass-guide-body::-webkit-scrollbar-thumb:hover {
-    background-color: var(--lass-accent);
-  }
-
   .lass-vectors-col > .lass-card,
   .lass-matrices-col > .lass-card,
   .lass-gj-col > .lass-card,
@@ -454,6 +435,8 @@
   .lass-root input[type="checkbox"],
   .lass-root [role="button"],
   .lass-root [role="button"] *,
+  .lass-root .lass-proof-card,
+  .lass-root .lass-proof-card *,
   .lass-root .lass-clickable,
   .lass-root .lass-clickable * {
     cursor: var(--cursor-pointer);

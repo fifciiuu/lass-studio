@@ -55,13 +55,17 @@
     return colChars.map((ch) => `max(56px, calc(${Math.max(1, Math.ceil(ch))} * 1ch + 18px))`).join(" ");
   }
 
-  /** Apply stabilized column widths. @param {HTMLElement} gridEl @param {string[][] | number[]} valuesOrChars @param {number[]} [minChars] */
+  /** Apply stabilized column widths without redundant layout writes. @param {HTMLElement} gridEl @param {string[][] | number[]} valuesOrChars @param {number[]} [minChars] */
   function applyColWidths(gridEl, valuesOrChars, minChars) {
     if (!gridEl) return [];
     const chars = Array.isArray(valuesOrChars) && typeof valuesOrChars[0] === "number"
       ? /** @type {number[]} */ (valuesOrChars).map((n, i) => Math.max(1, n, minChars && minChars[i] ? minChars[i] : 1))
       : computeColChars(/** @type {string[][]} */ (valuesOrChars), minChars);
-    if (chars.length > 0) { gridEl.style.gridTemplateColumns = buildColTemplate(chars); colWidthCache.set(gridEl, chars); }
+    if (chars.length > 0) {
+      const tpl = buildColTemplate(chars);
+      if (gridEl.style.gridTemplateColumns !== tpl) gridEl.style.gridTemplateColumns = tpl;
+      colWidthCache.set(gridEl, chars);
+    }
     return chars;
   }
 
@@ -210,7 +214,10 @@
       if (r >= 0 && r < rows && c >= 0 && c < cols) { placeCell(el, r, c); cells[r][c] = el; }
     }
     const prevValues = cells.map((row) => row.map((cell) => (cell ? readCellText(cell) : "")));
-    const oldChars = colWidthCache.get(gridEl) || computeColChars(prevValues, minChars);
+    const cachedChars = colWidthCache.get(gridEl);
+    const oldChars = cachedChars && cachedChars.length === cols
+      ? cachedChars.map((ch, c) => Math.max(1, ch, minChars && typeof minChars[c] === "number" ? minChars[c] : 1))
+      : computeColChars(prevValues, minChars);
     const newChars = computeColChars(nextValues, minChars);
     const expandedChars = newChars.map((ch, c) => Math.max(ch, oldChars[c] || 1));
     return { rows, cols, cells, prevValues, expandedChars, settledChars: shrink ? newChars : expandedChars };
@@ -220,8 +227,11 @@
   function spinGrid(gridEl, nextValues, options) {
     if (!gridEl || !Array.isArray(nextValues) || nextValues.length === 0) return;
     const opts = options || {};
-    const st = prepareGrid(gridEl, nextValues, opts.minColChars, opts.shrinkAfterSpin !== false);
-    if (opts.instant || prefersReducedMotion() || typeof document === "undefined") {
+    const isImmediate = Boolean(opts.instant || prefersReducedMotion() || typeof document === "undefined");
+    // Animated spins never shrink column widths post-settle so unchanged neighboring cells stay stationary.
+    const allowPostShrink = isImmediate && opts.shrinkAfterSpin !== false;
+    const st = prepareGrid(gridEl, nextValues, opts.minColChars, allowPostShrink);
+    if (isImmediate) {
       commitAllCells(st.cells, nextValues);
       applyColWidths(gridEl, st.settledChars);
       if (typeof opts.onSettled === "function") opts.onSettled();
@@ -273,9 +283,11 @@
       for (let i = 0; i < changes.length; i++) {
         const { cell, prevVal, nextVal } = changes[i];
         cell.classList.add("is-spinning");
+        // Underlying value hides synchronously via .is-spinning CSS (never mutating opacity, so
+        // .lass-aug-divider's swap-recovery opacity transition cannot cause a post-spin blue blink).
         const input = /** @type {HTMLInputElement | null} */ (cell.querySelector("input"));
-        if (input) { lockInput(input); input.style.opacity = "0"; input.value = nextVal; }
-        else { const span = ensureContentNode(cell); span.textContent = nextVal; span.style.opacity = "0"; }
+        if (input) { lockInput(input); input.value = nextVal; }
+        else { const span = ensureContentNode(cell); span.textContent = nextVal; }
         cell.dataset.value = nextVal;
 
         const drumEl = document.createElement("div"), trackEl = document.createElement("div");
@@ -286,7 +298,8 @@
         f1.textContent = prevVal; f2.textContent = nextVal;
         trackEl.append(f1, f2); drumEl.appendChild(trackEl);
         drumEl.addEventListener("animationend", (e) => {
-          if (e.target !== drumEl || token <= cancelWatermark || gridTokens.get(gridEl) !== token) return;
+          if (e.target !== drumEl || (e.animationName && e.animationName !== "lassOdometerBlur")) return;
+          if (token <= cancelWatermark || gridTokens.get(gridEl) !== token) return;
           if (++finished >= changes.length) finalize(true);
         });
         cell.appendChild(drumEl);

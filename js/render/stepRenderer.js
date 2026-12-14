@@ -154,9 +154,40 @@
     const text = formatFactorText(factor);
     if (!text) return null;
     const pill = document.createElement("span");
-    pill.className = text === MINUS ? "lass-factor-pill lass-factor-pill-neg" : "lass-factor-pill";
+    pill.className = text === MINUS ? "lass-factor-pill lass-factor-pill-neg is-visible" : "lass-factor-pill is-visible";
     pill.textContent = text;
     return pill;
+  }
+
+  /**
+   * Update a persistent Stage View Outside Factor Pill in place via GPU .is-visible transitions
+   * (zero DOM node removal/insertion and zero abrupt [hidden] popping).
+   * @param {HTMLElement | null} pillEl
+   * @param {any} factor
+   * @param {{ instant?: boolean }} [options]
+   * @returns {boolean}
+   */
+  function updateFactorPill(pillEl, factor, options) {
+    if (!pillEl) return false;
+    const text = formatFactorText(factor);
+    const isVisible = Boolean(text);
+    const motion = getMotion();
+    const reduced = Boolean(motion && typeof motion.prefersReducedMotion === "function" && motion.prefersReducedMotion());
+    const instant = Boolean(options && options.instant);
+    if (isVisible) {
+      pillEl.textContent = text;
+      pillEl.classList.toggle("lass-factor-pill-neg", text === MINUS);
+      pillEl.classList.add("is-visible");
+      pillEl.setAttribute("aria-hidden", "false");
+    } else {
+      pillEl.classList.remove("is-visible");
+      pillEl.setAttribute("aria-hidden", "true");
+      if (instant || reduced) {
+        pillEl.textContent = "";
+        pillEl.classList.remove("lass-factor-pill-neg");
+      }
+    }
+    return isVisible;
   }
 
   /**
@@ -206,6 +237,7 @@
    *   changedRows?: readonly number[],
    *   changedCols?: readonly number[],
    *   highlightChanged?: boolean,
+   *   stageFactorSlot?: boolean,
    *   colChars?: number[]
    * }} [options]
    */
@@ -221,8 +253,26 @@
     const wrap = document.createElement("div");
     wrap.className = "lass-matrix-display";
 
-    const factorEl = renderFactorPill(opts.factor);
-    if (factorEl) wrap.appendChild(factorEl);
+    /** @type {HTMLSpanElement | null} */
+    let factorEl = null;
+    if (opts.stageFactorSlot) {
+      factorEl = document.createElement("span");
+      factorEl.className = "lass-factor-pill";
+      if (typeof factorEl.addEventListener === "function") {
+        factorEl.addEventListener("transitionend", (e) => {
+          if (e.target !== factorEl || (e.propertyName && e.propertyName !== "opacity")) return;
+          if (!factorEl.classList.contains("is-visible")) {
+            factorEl.textContent = "";
+            factorEl.classList.remove("lass-factor-pill-neg");
+          }
+        });
+      }
+      updateFactorPill(factorEl, opts.factor, { instant: true });
+      wrap.appendChild(factorEl);
+    } else {
+      factorEl = renderFactorPill(opts.factor);
+      if (factorEl) wrap.appendChild(factorEl);
+    }
 
     const bracketEl = document.createElement("div");
     bracketEl.className = opts.bracket === "det"
@@ -285,7 +335,7 @@
 
     bracketEl.appendChild(gridEl);
     wrap.appendChild(bracketEl);
-    return { root: wrap, bracketEl, gridEl, cells, values };
+    return { root: wrap, bracketEl, gridEl, cells, values, factorEl };
   }
 
   /**
@@ -658,6 +708,7 @@
     createSymbol,
     formatFactorText,
     renderFactorPill,
+    updateFactorPill,
     applyCellHighlights,
     renderMatrix,
     renderStepHeader,
