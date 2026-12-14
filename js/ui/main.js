@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * LASS Studio — SPA Router, Feature Registry & Ink Pulse VFX (js/ui/main.js)
+ * LASS Studio — SPA Router, Theme Bus, Procedural Web Audio SFX & Ink Pulse VFX (js/ui/main.js)
  * Progressive Ship-Ready Rule: registers ONLY completed tabs & features.
  */
 (function (root) {
@@ -10,7 +10,8 @@
     Object.freeze({ id: "vectors", label: "Vectors", moduleKey: "tabVectors" }),
     Object.freeze({ id: "matrices", label: "Matrices", moduleKey: "tabMatrices" }),
     Object.freeze({ id: "gaussJordan", label: "Gauss-Jordan", moduleKey: "tabGaussJordan" }),
-    Object.freeze({ id: "determinants", label: "Determinants", moduleKey: "tabDeterminants" })
+    Object.freeze({ id: "determinants", label: "Determinants", moduleKey: "tabDeterminants" }),
+    Object.freeze({ id: "applications", label: "Applications", moduleKey: "tabApplications" })
   ]);
 
   const ENABLED_FEATURES = Object.freeze({
@@ -39,11 +40,216 @@
     SIZE_LIMIT_EXCEEDED: "Size Limit Exceeded"
   });
 
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const STORAGE_THEME_KEY = "lass_theme";
+  const STORAGE_SFX_KEY = "lass_sfx";
+  const SFX_MASTER_GAIN = 0.18;
+  const SFX_TICK_MIN_MS = 45;
+
   let activeView = "home";
   let initialized = false;
   let hasNavigated = false;
+  let currentTheme = "light";
+  let sfxEnabled = true;
+  /** @type {any} */
+  let audioCtx = null;
+  /** @type {any} */
+  let masterGain = null;
+  let lastTickAt = 0;
+
   /** @type {Record<string, HTMLButtonElement>} */
   const topbarButtons = {};
+
+  /** Safe localStorage getter (offline file:// & Node vm safe). @param {string} key @returns {string | null} */
+  function readPref(key) {
+    try {
+      if (typeof window !== "undefined" && window.localStorage) {
+        return window.localStorage.getItem(key);
+      }
+    } catch (_err) {
+      // Storage blocked or unavailable in private file:// context.
+    }
+    return null;
+  }
+
+  /** Safe localStorage setter (offline file:// & Node vm safe). @param {string} key @param {string} val */
+  function writePref(key, val) {
+    try {
+      if (typeof window !== "undefined" && window.localStorage) {
+        window.localStorage.setItem(key, val);
+      }
+    } catch (_err) {
+      // Storage blocked or unavailable in private file:// context.
+    }
+  }
+
+  // Hydrate persisted preferences safely on module load
+  if (readPref(STORAGE_THEME_KEY) === "dark") currentTheme = "dark";
+  if (readPref(STORAGE_SFX_KEY) === "0") sfxEnabled = false;
+
+  /** Lazily initialize and unlock offline Web Audio synthesizer on user gesture. @returns {any} */
+  function ensureAudio() {
+    if (!sfxEnabled || typeof window === "undefined") return null;
+    const AudioCtor = /** @type {any} */ (window).AudioContext || /** @type {any} */ (window).webkitAudioContext;
+    if (typeof AudioCtor !== "function") return null;
+    try {
+      if (!audioCtx) {
+        audioCtx = new AudioCtor();
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = SFX_MASTER_GAIN;
+        masterGain.connect(audioCtx.destination);
+      }
+      if (audioCtx.state === "suspended" && typeof audioCtx.resume === "function") {
+        const res = audioCtx.resume();
+        if (res && typeof res.catch === "function") res.catch(() => {});
+      }
+      return audioCtx;
+    } catch (_err) {
+      return null;
+    }
+  }
+
+  /**
+   * Schedule one smooth click-free procedural voice tone.
+   * @param {{ type?: OscillatorType, f0: number, f1?: number, dur: number, delay?: number, peak?: number }} cfg
+   */
+  function playTone(cfg) {
+    const ctx = ensureAudio();
+    if (!ctx || !masterGain) return;
+    try {
+      const t0 = ctx.currentTime + (cfg.delay || 0);
+      const t1 = t0 + Math.max(0.015, cfg.dur);
+      const osc = ctx.createOscillator();
+      const env = ctx.createGain();
+      osc.type = cfg.type || "sine";
+      osc.frequency.setValueAtTime(Math.max(40, cfg.f0), t0);
+      if (cfg.f1 && cfg.f1 !== cfg.f0) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(40, cfg.f1), t1);
+      }
+      const peak = Math.max(0.001, Math.min(1, cfg.peak || 0.45));
+      env.gain.setValueAtTime(0.0001, t0);
+      env.gain.exponentialRampToValueAtTime(peak, t0 + Math.min(0.012, cfg.dur * 0.25));
+      env.gain.exponentialRampToValueAtTime(0.0001, t1);
+      osc.connect(env);
+      env.connect(masterGain);
+      osc.start(t0);
+      osc.stop(t1 + 0.012);
+    } catch (_err) {
+      // Ignore transient Web Audio scheduling errors in restricted contexts.
+    }
+  }
+
+  function syncSfxButton() {
+    if (typeof document === "undefined") return;
+    const btn = document.getElementById("lass-sfx-btn");
+    if (!btn) return;
+    btn.classList.toggle("is-muted", !sfxEnabled);
+    btn.setAttribute("aria-pressed", sfxEnabled ? "true" : "false");
+    btn.setAttribute("aria-label", sfxEnabled ? "Mute sound effects" : "Unmute sound effects");
+  }
+
+  const sfxApi = Object.freeze({
+    click() {
+      playTone({ type: "triangle", f0: 820, f1: 420, dur: 0.032, peak: 0.42 });
+    },
+    tab() {
+      playTone({ type: "sine", f0: 360, f1: 520, dur: 0.068, peak: 0.36 });
+    },
+    preset() {
+      playTone({ type: "sine", f0: 523.25, f1: 540, dur: 0.065, delay: 0, peak: 0.34 });
+      playTone({ type: "sine", f0: 659.25, f1: 680, dur: 0.09, delay: 0.048, peak: 0.38 });
+    },
+    /** @param {boolean} isOpen */
+    popover(isOpen) {
+      if (isOpen) playTone({ type: "sine", f0: 420, f1: 620, dur: 0.055, peak: 0.34 });
+      else playTone({ type: "sine", f0: 500, f1: 340, dur: 0.05, peak: 0.28 });
+    },
+    tick() {
+      const now = Date.now();
+      if (now - lastTickAt < SFX_TICK_MIN_MS) return;
+      lastTickAt = now;
+      playTone({ type: "triangle", f0: 1080, f1: 680, dur: 0.022, peak: 0.32 });
+    },
+    swap() {
+      playTone({ type: "sine", f0: 440, f1: 587.33, dur: 0.115, delay: 0, peak: 0.30 });
+      playTone({ type: "sine", f0: 587.33, f1: 440, dur: 0.115, delay: 0.035, peak: 0.24 });
+    },
+    clear() {
+      playTone({ type: "sine", f0: 493.88, f1: 392, dur: 0.06, delay: 0, peak: 0.30 });
+      playTone({ type: "sine", f0: 369.99, f1: 277.18, dur: 0.085, delay: 0.045, peak: 0.28 });
+    },
+    send() {
+      playTone({ type: "sine", f0: 440, f1: 659.25, dur: 0.075, delay: 0, peak: 0.34 });
+      playTone({ type: "triangle", f0: 659.25, f1: 880, dur: 0.11, delay: 0.055, peak: 0.32 });
+    },
+    solve() {
+      playTone({ type: "sine", f0: 440, dur: 0.11, delay: 0, peak: 0.30 });
+      playTone({ type: "sine", f0: 554.37, dur: 0.115, delay: 0.028, peak: 0.28 });
+      playTone({ type: "sine", f0: 659.25, dur: 0.135, delay: 0.056, peak: 0.30 });
+    },
+    complete() {
+      playTone({ type: "sine", f0: 523.25, dur: 0.15, delay: 0, peak: 0.32 });
+      playTone({ type: "sine", f0: 659.25, dur: 0.16, delay: 0.055, peak: 0.30 });
+      playTone({ type: "sine", f0: 783.99, dur: 0.18, delay: 0.11, peak: 0.30 });
+      playTone({ type: "triangle", f0: 1046.5, dur: 0.24, delay: 0.165, peak: 0.24 });
+    },
+    error() {
+      playTone({ type: "triangle", f0: 215, f1: 175, dur: 0.085, delay: 0, peak: 0.36 });
+      playTone({ type: "triangle", f0: 185, f1: 148, dur: 0.105, delay: 0.075, peak: 0.32 });
+    },
+    isEnabled: () => sfxEnabled,
+    /** @param {boolean} flag */
+    setEnabled(flag) {
+      sfxEnabled = Boolean(flag);
+      writePref(STORAGE_SFX_KEY, sfxEnabled ? "1" : "0");
+      syncSfxButton();
+    },
+    toggle() {
+      sfxApi.setEnabled(!sfxEnabled);
+      if (sfxEnabled) sfxApi.click();
+      return sfxEnabled;
+    }
+  });
+
+  function syncThemeDOM() {
+    if (typeof document === "undefined") return;
+    if (document.documentElement && document.documentElement.dataset) {
+      document.documentElement.dataset.theme = currentTheme;
+    }
+    const btn = document.getElementById("lass-theme-btn");
+    if (btn) {
+      const isDark = currentTheme === "dark";
+      btn.setAttribute("aria-pressed", isDark ? "true" : "false");
+      btn.setAttribute("aria-label", isDark ? "Switch to light mode" : "Switch to dark mode");
+    }
+  }
+
+  /** @returns {"light" | "dark"} */
+  function getTheme() {
+    return currentTheme === "dark" ? "dark" : "light";
+  }
+
+  /** @param {string} theme */
+  function setTheme(theme) {
+    currentTheme = theme === "dark" ? "dark" : "light";
+    writePref(STORAGE_THEME_KEY, currentTheme);
+    syncThemeDOM();
+    if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+      try {
+        if (typeof CustomEvent === "function") {
+          window.dispatchEvent(new CustomEvent("lass-theme-change", { detail: { theme: currentTheme } }));
+        }
+      } catch (_err) {
+        // Ignore in minimal headless/vm sandboxes.
+      }
+    }
+    return currentTheme;
+  }
+
+  /** @returns {"light" | "dark"} */
+  function toggleTheme() {
+    return setTheme(currentTheme === "dark" ? "light" : "dark");
+  }
 
   /** @param {string} id @returns {boolean} */
   function hasTab(id) {
@@ -53,6 +259,13 @@
   /** @param {string} key @returns {boolean} */
   function hasFeature(key) {
     return Object.prototype.hasOwnProperty.call(ENABLED_FEATURES, key) && Boolean(ENABLED_FEATURES[key]);
+  }
+
+  /** @returns {boolean} */
+  function hasToast() {
+    if (typeof document === "undefined") return false;
+    const slot = document.getElementById("lass-toast-container");
+    return Boolean(slot && slot.childElementCount > 0);
   }
 
   function clearToast() {
@@ -66,6 +279,7 @@
     if (typeof document === "undefined") return;
     const slot = document.getElementById("lass-toast-container");
     if (!slot) return;
+    sfxApi.error();
     slot.replaceChildren();
     const card = document.createElement("div");
     card.className = "lass-toast-card";
@@ -82,13 +296,13 @@
     closeBtn.type = "button";
     closeBtn.className = "lass-toast-close";
     closeBtn.setAttribute("aria-label", "Dismiss alert");
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    const svg = document.createElementNS(SVG_NS, "svg");
     svg.setAttribute("width", "14");
     svg.setAttribute("height", "14");
     svg.setAttribute("viewBox", "0 0 14 14");
     svg.setAttribute("fill", "none");
     svg.setAttribute("aria-hidden", "true");
-    const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    const p = document.createElementNS(SVG_NS, "path");
     p.setAttribute("d", "M3.5 3.5L10.5 10.5M10.5 3.5L3.5 10.5");
     p.setAttribute("stroke", "currentColor");
     p.setAttribute("stroke-width", "1.75");
@@ -106,12 +320,35 @@
     slot.appendChild(card);
   }
 
-  /** @param {string} viewId */
-  function navigateTo(viewId) {
+  /** Shared inline SVG pipeline badge for Blueberry Pipeline Ribbon (.lass-send-head). */
+  function createSendIcon() {
+    const badge = document.createElement("span");
+    badge.className = "lass-send-icon-badge";
+    badge.setAttribute("aria-hidden", "true");
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("class", "lass-send-icon");
+    svg.setAttribute("width", "14");
+    svg.setAttribute("height", "14");
+    svg.setAttribute("viewBox", "0 0 16 16");
+    svg.setAttribute("fill", "none");
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", "M2.75 8H13.25M9.5 4.25L13.25 8L9.5 11.75");
+    path.setAttribute("stroke", "currentColor");
+    path.setAttribute("stroke-width", "1.75");
+    path.setAttribute("stroke-linecap", "round");
+    path.setAttribute("stroke-linejoin", "round");
+    svg.appendChild(path);
+    badge.appendChild(svg);
+    return badge;
+  }
+
+  /** @param {string} viewId @param {{ silentSfx?: boolean }} [opts] */
+  function navigateTo(viewId, opts) {
     if (typeof document === "undefined") return;
     const target = viewId === "home" || hasTab(viewId) ? viewId : "home";
     if (hasNavigated && activeView === target) return;
     const LASS = root.LASS || {};
+    const shouldPlayNavSfx = hasNavigated && !(opts && opts.silentSfx);
 
     if (activeView !== "home" && activeView !== target) {
       const prevTab = ENABLED_TABS.find((t) => t.id === activeView);
@@ -121,10 +358,18 @@
       if (LASS.timelineStage && typeof LASS.timelineStage.stop === "function") LASS.timelineStage.stop();
     }
 
+    const isHome = target === "home";
+    const topbar = document.querySelector(".lass-topbar");
+    const topNav = document.getElementById("lass-topbar-nav");
+    const mainEl = document.getElementById("lass-main");
+    if (topbar) topbar.classList.toggle("is-home", isHome);
+    if (topNav) topNav.hidden = isHome;
+    if (mainEl) mainEl.classList.toggle("is-workspace-active", !isHome);
+
     const homeView = document.getElementById("lass-view-home");
     if (homeView) {
-      homeView.hidden = target !== "home";
-      if (target === "home") {
+      homeView.hidden = !isHome;
+      if (isHome) {
         homeView.classList.remove("lass-enter");
         void homeView.offsetWidth;
         homeView.classList.add("lass-enter");
@@ -152,16 +397,18 @@
 
     const homeBtn = document.getElementById("lass-home-btn");
     if (homeBtn) {
-      homeBtn.classList.toggle("is-active", target === "home");
-      if (target === "home") homeBtn.setAttribute("aria-current", "page");
+      homeBtn.hidden = isHome;
+      homeBtn.classList.toggle("is-active", isHome);
+      if (isHome) homeBtn.setAttribute("aria-current", "page");
       else homeBtn.removeAttribute("aria-current");
     }
 
     activeView = target;
     hasNavigated = true;
     clearToast();
+    if (shouldPlayNavSfx) sfxApi.tab();
 
-    if (target !== "home") {
+    if (!isHome) {
       const nextTab = ENABLED_TABS.find((t) => t.id === target);
       const nextMod = nextTab ? LASS[nextTab.moduleKey] : null;
       if (nextMod && typeof nextMod.onTabActivate === "function") nextMod.onTabActivate();
@@ -182,9 +429,7 @@
     setTimeout(cleanup, 350);
   }
 
-  const SVG_NS = "http://www.w3.org/2000/svg";
-
-  /** Build bespoke inline duotone SVG emblem for a Home workspace card (zero emojis). @param {string} tabId */
+  /** Build bespoke inline duotone SVG emblem for a Home workspace card (theme-adaptive, zero emojis). @param {string} tabId */
   function createHomeEmblem(tabId) {
     const wrap = document.createElement("span"), svg = document.createElementNS(SVG_NS, "svg");
     wrap.className = "lass-home-emblem"; wrap.setAttribute("aria-hidden", "true");
@@ -192,32 +437,40 @@
     /** @param {string} tag @param {Record<string, string>} attrs */
     const add = (tag, attrs) => { const n = document.createElementNS(SVG_NS, tag); for (const k of Object.keys(attrs)) n.setAttribute(k, attrs[k]); svg.appendChild(n); };
     if (tabId === "vectors") {
-      add("path", { d: "M9 28L18 11L30 14L21 31Z", fill: "#E7F2FE" });
-      add("path", { d: "M9 30V7M7 28H31", stroke: "#CFC5B2", "stroke-width": "1.5", "stroke-linecap": "round" });
-      add("path", { d: "M9 28L18 11M18 11L13.6 13.1M18 11L18.9 15.8", stroke: "#2F6FD6", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" });
-      add("path", { d: "M9 28L28 21M28 21L23.5 19.6M28 21L25.4 24.8", stroke: "#569E74", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" });
-      add("circle", { cx: "9", cy: "28", r: "2.4", fill: "#FFFFFF", stroke: "#322B28", "stroke-width": "1.6" });
+      add("path", { d: "M9 28L18 11L30 14L21 31Z", fill: "var(--lass-accent-wash)" });
+      add("path", { d: "M9 30V7M7 28H31", stroke: "var(--lass-border-strong)", "stroke-width": "1.5", "stroke-linecap": "round" });
+      add("path", { class: "lass-emblem-vec-angle", d: "M12.2 21.8L15.4 23.1L14.1 26.2", stroke: "var(--lass-accent)", "stroke-width": "1.4", "stroke-linecap": "round", "stroke-linejoin": "round" });
+      add("path", { class: "lass-emblem-vec-u", d: "M9 28L18 11M18 11L13.6 13.1M18 11L18.9 15.8", stroke: "var(--lass-accent-deep)", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" });
+      add("path", { class: "lass-emblem-vec-v", d: "M9 28L28 21M28 21L23.5 19.6M28 21L25.4 24.8", stroke: "var(--lass-matcha)", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" });
+      add("circle", { cx: "9", cy: "28", r: "2.4", fill: "var(--lass-card)", stroke: "var(--lass-ink)", "stroke-width": "1.6" });
     } else if (tabId === "gaussJordan") {
-      // Stepped echelon stairs motif (duotone espresso linework + sky-blueberry/matcha pivot highlights)
-      add("path", { d: "M10.5 11H27.5V27H22V21.5H16V16H10.5V11Z", fill: "#E7F2FE" });
-      add("path", { d: "M10.5 16H16V21.5H22V27H27.5", stroke: "#4E9AF1", "stroke-width": "1.75", "stroke-linecap": "round", "stroke-linejoin": "round" });
-      add("circle", { cx: "13.25", cy: "13.5", r: "2", fill: "#2F6FD6" });
-      add("circle", { cx: "19", cy: "18.75", r: "2", fill: "#569E74" });
-      add("circle", { cx: "24.75", cy: "24.25", r: "2", fill: "#2F6FD6" });
-      add("path", { d: "M10.5 7.5H7.5V30.5H10.5M27.5 7.5H30.5V30.5H27.5", stroke: "#322B28", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" });
+      add("path", { d: "M10.5 11H27.5V27H22V21.5H16V16H10.5V11Z", fill: "var(--lass-accent-wash)" });
+      add("path", { d: "M10.5 16H16V21.5H22V27H27.5", stroke: "var(--lass-accent)", "stroke-width": "1.75", "stroke-linecap": "round", "stroke-linejoin": "round" });
+      add("circle", { class: "lass-emblem-pivot-1", cx: "13.25", cy: "13.5", r: "2", fill: "var(--lass-accent-deep)" });
+      add("circle", { class: "lass-emblem-pivot-2", cx: "19", cy: "18.75", r: "2", fill: "var(--lass-matcha)" });
+      add("circle", { class: "lass-emblem-pivot-3", cx: "24.75", cy: "24.25", r: "2", fill: "var(--lass-accent-deep)" });
+      add("path", { d: "M10.5 7.5H7.5V30.5H10.5M27.5 7.5H30.5V30.5H27.5", stroke: "var(--lass-ink)", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" });
     } else if (tabId === "determinants") {
-      // Straight | | determinant bars with downward (+) and upward (-) diagonal cross-arrows
-      add("rect", { x: "11", y: "9.5", width: "16", height: "19", rx: "2.5", fill: "#E7F2FE" });
-      add("path", { d: "M9 7.5V30.5M29 7.5V30.5", stroke: "#322B28", "stroke-width": "2.1", "stroke-linecap": "round" });
-      add("path", { d: "M13.25 12.5L24.75 25.5M24.75 25.5H20.6M24.75 25.5V21.3", stroke: "#2F6FD6", "stroke-width": "1.9", "stroke-linecap": "round", "stroke-linejoin": "round" });
-      add("path", { d: "M13.25 25.5L24.75 12.5M24.75 12.5H20.6M24.75 12.5V16.7", stroke: "#569E74", "stroke-width": "1.9", "stroke-linecap": "round", "stroke-linejoin": "round" });
-      add("circle", { cx: "19", cy: "19", r: "1.6", fill: "#FFFFFF", stroke: "#4E9AF1", "stroke-width": "1.4" });
+      add("rect", { x: "11", y: "9.5", width: "16", height: "19", rx: "2.5", fill: "var(--lass-accent-wash)" });
+      add("path", { d: "M9 7.5V30.5M29 7.5V30.5", stroke: "var(--lass-ink)", "stroke-width": "2.1", "stroke-linecap": "round" });
+      add("path", { class: "lass-emblem-det-down", d: "M13.25 12.5L24.75 25.5M24.75 25.5H20.6M24.75 25.5V21.3", stroke: "var(--lass-accent-deep)", "stroke-width": "1.9", "stroke-linecap": "round", "stroke-linejoin": "round" });
+      add("path", { class: "lass-emblem-det-up", d: "M13.25 25.5L24.75 12.5M24.75 12.5H20.6M24.75 12.5V16.7", stroke: "var(--lass-matcha)", "stroke-width": "1.9", "stroke-linecap": "round", "stroke-linejoin": "round" });
+      add("circle", { cx: "19", cy: "19", r: "1.6", fill: "var(--lass-card)", stroke: "var(--lass-accent)", "stroke-width": "1.4" });
+    } else if (tabId === "applications") {
+      add("path", { d: "M9 28.5C15 27 21.5 22.5 29 10.5V28.5H9Z", fill: "var(--lass-accent-wash)" });
+      add("path", { d: "M9 8V28.5H30.5", stroke: "var(--lass-ink)", "stroke-width": "1.9", "stroke-linecap": "round", "stroke-linejoin": "round" });
+      add("path", { d: "M9 28.5L28.5 18.5", stroke: "var(--lass-matcha)", "stroke-width": "1.6", "stroke-linecap": "round", "stroke-dasharray": "3 2.5" });
+      add("path", { d: "M9 28.5C15 27 21.5 22.5 29 10.5", stroke: "var(--lass-accent-deep)", "stroke-width": "2.1", "stroke-linecap": "round" });
+      add("circle", { class: "lass-emblem-app-dot-1", cx: "15.5", cy: "25.4", r: "2", fill: "var(--lass-accent-deep)", stroke: "var(--lass-card)", "stroke-width": "1.1" });
+      add("circle", { class: "lass-emblem-app-dot-2", cx: "22.5", cy: "20.1", r: "2.3", fill: "var(--lass-card)", stroke: "var(--lass-wisteria)", "stroke-width": "1.7" });
+      add("circle", { class: "lass-emblem-app-dot-3", cx: "29", cy: "10.5", r: "2.3", fill: "var(--lass-accent-deep)", stroke: "var(--lass-card)", "stroke-width": "1.2" });
     } else {
-      add("rect", { x: "11.5", y: "10", width: "6.5", height: "6.5", rx: "2", fill: "#E7F2FE", stroke: "#4E9AF1", "stroke-width": "1.4" });
-      add("rect", { x: "20", y: "10", width: "6.5", height: "6.5", rx: "2", fill: "#FCF9F2", stroke: "#CFC5B2", "stroke-width": "1.4" });
-      add("rect", { x: "11.5", y: "21.5", width: "6.5", height: "6.5", rx: "2", fill: "#FCF9F2", stroke: "#CFC5B2", "stroke-width": "1.4" });
-      add("rect", { x: "20", y: "21.5", width: "6.5", height: "6.5", rx: "2", fill: "#EBF5EF", stroke: "#569E74", "stroke-width": "1.4" });
-      add("path", { d: "M10.5 7.5H7.5V30.5H10.5M27.5 7.5H30.5V30.5H27.5", stroke: "#322B28", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" });
+      add("rect", { class: "lass-emblem-cell-a", x: "11.5", y: "10", width: "6.5", height: "6.5", rx: "2", fill: "var(--lass-accent-wash)", stroke: "var(--lass-accent)", "stroke-width": "1.4" });
+      add("rect", { x: "20", y: "10", width: "6.5", height: "6.5", rx: "2", fill: "var(--lass-bg)", stroke: "var(--lass-border-strong)", "stroke-width": "1.4" });
+      add("rect", { x: "11.5", y: "21.5", width: "6.5", height: "6.5", rx: "2", fill: "var(--lass-bg)", stroke: "var(--lass-border-strong)", "stroke-width": "1.4" });
+      add("rect", { class: "lass-emblem-cell-b", x: "20", y: "21.5", width: "6.5", height: "6.5", rx: "2", fill: "var(--lass-matcha-wash)", stroke: "var(--lass-matcha)", "stroke-width": "1.4" });
+      add("path", { class: "lass-emblem-bracket-l", d: "M10.5 7.5H7.5V30.5H10.5", stroke: "var(--lass-ink)", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" });
+      add("path", { class: "lass-emblem-bracket-r", d: "M27.5 7.5H30.5V30.5H27.5", stroke: "var(--lass-ink)", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" });
     }
     wrap.appendChild(svg); return wrap;
   }
@@ -226,6 +479,9 @@
     if (initialized || typeof document === "undefined") return;
     initialized = true;
     const LASS = root.LASS || {};
+    syncThemeDOM();
+    syncSfxButton();
+
     const topNav = document.getElementById("lass-topbar-nav");
     const homeCards = document.getElementById("lass-home-cards");
 
@@ -234,6 +490,7 @@
         const navBtn = document.createElement("button");
         navBtn.type = "button";
         navBtn.className = "lass-topbar-tab";
+        navBtn.dataset.sfx = "custom";
         navBtn.textContent = tab.label;
         navBtn.addEventListener("click", () => navigateTo(tab.id));
         topbarButtons[tab.id] = navBtn;
@@ -243,6 +500,8 @@
         const cardBtn = document.createElement("button");
         cardBtn.type = "button";
         cardBtn.className = "lass-home-card";
+        cardBtn.dataset.tab = tab.id;
+        cardBtn.dataset.sfx = "custom";
         const lbl = document.createElement("span");
         lbl.className = "lass-home-card-label";
         lbl.textContent = tab.label;
@@ -259,11 +518,45 @@
 
     const homeBtn = document.getElementById("lass-home-btn");
     const brandBtn = document.getElementById("lass-brand-btn");
-    if (homeBtn) homeBtn.addEventListener("click", () => navigateTo("home"));
-    if (brandBtn) brandBtn.addEventListener("click", () => navigateTo("home"));
+    const sfxBtn = document.getElementById("lass-sfx-btn");
+    const themeBtn = document.getElementById("lass-theme-btn");
+    if (homeBtn) {
+      homeBtn.dataset.sfx = "custom";
+      homeBtn.addEventListener("click", () => navigateTo("home"));
+    }
+    if (brandBtn) {
+      brandBtn.dataset.sfx = "custom";
+      brandBtn.addEventListener("click", () => navigateTo("home"));
+    }
+    if (sfxBtn) {
+      sfxBtn.dataset.sfx = "custom";
+      sfxBtn.addEventListener("click", () => sfxApi.toggle());
+    }
+    if (themeBtn) {
+      themeBtn.addEventListener("click", () => toggleTheme());
+    }
+
+    // Delegated crisp stationery click SFX unless control fires a specialized custom voice
+    document.addEventListener("click", (e) => {
+      const target = /** @type {Element | null} */ (e.target instanceof Element ? e.target : null);
+      if (!target || typeof target.closest !== "function") return;
+      const ctrl = target.closest(".lass-btn, .lass-pill, .lass-topbar-tab, .lass-stepper-btn, .lass-icon-btn, .lass-home-card, .lass-transport-btn");
+      if (!ctrl || /** @type {HTMLButtonElement} */ (ctrl).disabled) return;
+      if (ctrl.getAttribute("data-sfx") === "custom") return;
+      sfxApi.click();
+    });
 
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") clearToast();
+      if (e.key !== "Escape") return;
+      if (hasToast()) {
+        clearToast();
+        return;
+      }
+      if (activeView !== "home") {
+        const tab = ENABLED_TABS.find((t) => t.id === activeView);
+        const mod = tab ? LASS[tab.moduleKey] : null;
+        if (mod && typeof mod.onEscape === "function") mod.onEscape();
+      }
     });
 
     document.addEventListener("pointerdown", (e) => {
@@ -301,7 +594,8 @@
       if (matrix.length !== matrix[0].length) return false;
       const gjMod = LASS.tabGaussJordan;
       if (!gjMod || typeof gjMod.receiveMatrix !== "function") return false;
-      navigateTo("gaussJordan");
+      sfxApi.send();
+      navigateTo("gaussJordan", { silentSfx: true });
       gjMod.receiveMatrix(matrix, { mode: "inverse", method: "gaussJordan" });
       return true;
     }
@@ -311,7 +605,8 @@
       if (matrix.length !== matrix[0].length) return false;
       const detMod = LASS.tabDeterminants;
       if (!detMod || typeof detMod.receiveMatrix !== "function") return false;
-      navigateTo("determinants");
+      sfxApi.send();
+      navigateTo("determinants", { silentSfx: true });
       detMod.receiveMatrix(matrix, options);
       return true;
     }
@@ -320,7 +615,8 @@
     const tab = ENABLED_TABS.find((t) => t.id === targetId);
     const mod = tab ? LASS[tab.moduleKey] : null;
     if (!mod || typeof mod.receiveMatrix !== "function") return false;
-    navigateTo(targetId);
+    sfxApi.send();
+    navigateTo(targetId, { silentSfx: true });
     mod.receiveMatrix(matrix, options);
     return true;
   }
@@ -333,6 +629,11 @@
     navigateTo,
     sendMatrixTo,
     getActiveView: () => activeView,
+    getTheme,
+    setTheme,
+    toggleTheme,
+    createSendIcon,
+    hasToast,
     showToast,
     clearToast,
     init
@@ -340,6 +641,7 @@
 
   root.LASS = root.LASS || {};
   root.LASS.main = api;
+  root.LASS.sfx = sfxApi;
 
   if (typeof document !== "undefined") {
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);

@@ -53,7 +53,7 @@
     /** @type {Record<string, HTMLButtonElement>} */
     const pillBtns = {};
     modes.forEach((m, idx) => {
-      const b = /** @type {HTMLButtonElement} */ (attr(el("button", "lass-pill", m.label), [["type", "button"], ["id", `lass-vec-tab-${m.id}`], ["role", "tab"], ["aria-controls", "lass-vectors-panel"]]));
+      const b = /** @type {HTMLButtonElement} */ (attr(el("button", "lass-pill", m.label), [["type", "button"], ["id", `lass-vec-tab-${m.id}`], ["role", "tab"], ["aria-controls", "lass-vectors-panel"], ["data-sfx", "custom"]]));
       b.addEventListener("click", () => switchMode(m.id));
       b.addEventListener("keydown", (e) => {
         if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
@@ -69,10 +69,10 @@
     headerTools.append(dimStp.group, genStp.group); inputHeader.append(el("h2", "lass-card-heading", "Vector Inputs"), headerTools);
 
     const wbBody = el("div", "lass-workbench-body"), ctrlCol = el("div", "lass-controls-col"), presetGroup = el("div", "lass-preset-group");
-    const solveBtn = /** @type {HTMLButtonElement} */ (attr(el("button", "lass-btn lass-btn-primary", "Solve"), [["type", "button"]]));
-    const presetBtn = /** @type {HTMLButtonElement} */ (attr(el("button", "lass-btn lass-btn-secondary", "Preset 1"), [["type", "button"]]));
+    const solveBtn = /** @type {HTMLButtonElement} */ (attr(el("button", "lass-btn lass-btn-primary", "Solve"), [["type", "button"], ["data-sfx", "custom"]]));
+    const presetBtn = /** @type {HTMLButtonElement} */ (attr(el("button", "lass-btn lass-btn-secondary", "Preset 1"), [["type", "button"], ["data-sfx", "custom"]]));
     const captionEl = el("div", "lass-preset-caption", p0Ops.title);
-    const clearBtn = /** @type {HTMLButtonElement} */ (attr(el("button", "lass-btn lass-btn-ghost", "Clear"), [["type", "button"]]));
+    const clearBtn = /** @type {HTMLButtonElement} */ (attr(el("button", "lass-btn lass-btn-ghost", "Clear"), [["type", "button"], ["data-sfx", "custom"]]));
     const editorsArea = el("div", "lass-editors-area");
     presetGroup.append(presetBtn, captionEl); ctrlCol.append(solveBtn, presetGroup, clearBtn); wbBody.append(ctrlCol, editorsArea); inputCard.append(inputHeader, wbBody);
 
@@ -204,10 +204,15 @@
           catch (err) { if (exprInputEl) exprInputEl.classList.add("lass-cell-error"); throw { inp: exprInputEl, msg: err.message || "Invalid vector expression.", code: err.code || "INVALID_INPUT" }; }
         }
         renderDock(); renderCanvas(animate);
-        if (pulseDock) { dockCard.classList.remove("lass-solve-pulse"); void dockCard.offsetWidth; dockCard.classList.add("lass-solve-pulse"); }
+        if (pulseDock) {
+          dockCard.classList.remove("lass-solve-pulse"); void dockCard.offsetWidth; dockCard.classList.add("lass-solve-pulse");
+          dockBody.classList.remove("lass-result-enter"); void dockBody.offsetWidth; dockBody.classList.add("lass-result-enter");
+        }
+        return true;
       } catch (err) {
         if (err && err.inp) err.inp.focus();
         if (main) main.showToast((err && err.msg) || (err && err.message) || "Invalid vector input.", (err && err.code) || "INVALID_INPUT");
+        return false;
       }
     }
 
@@ -312,7 +317,14 @@
     }
 
     function syncTabAria() { for (const m of modes) { const act = m.id === state.mode; pillBtns[m.id].classList.toggle("is-active", act); pillBtns[m.id].setAttribute("aria-selected", String(act)); pillBtns[m.id].tabIndex = act ? 0 : -1; } grid.setAttribute("aria-labelledby", `lass-vec-tab-${state.mode}`); }
-    function switchMode(nextMode) { if (state.mode === nextMode) return; state.mode = nextMode; syncTabAria(); renderEditors(true); if (activeState().solved) { renderDock(); renderCanvas(false); } else solveCurrent(false, false); }
+    function switchMode(nextMode) {
+      if (state.mode === nextMode) return;
+      state.mode = nextMode; syncTabAria(); renderEditors(true);
+      editorsArea.classList.remove("lass-subtab-enter"); void editorsArea.offsetWidth; editorsArea.classList.add("lass-subtab-enter");
+      dockBody.classList.remove("lass-subtab-enter"); void dockBody.offsetWidth; dockBody.classList.add("lass-subtab-enter");
+      if (root.LASS && root.LASS.sfx) root.LASS.sfx.tab();
+      if (activeState().solved) { renderDock(); renderCanvas(false); } else solveCurrent(false, false);
+    }
     function changeDim(delta) {
       const st = activeState(), next = Math.max(1, Math.min(6, st.dim + delta)); if (next === st.dim) return; st.dim = next;
       if (state.mode === "ops") { state.ops.u = resizeArr(state.ops.u, next); state.ops.v = resizeArr(state.ops.v, next); }
@@ -324,8 +336,9 @@
     dimStp.dec.addEventListener("click", () => changeDim(-1)); dimStp.inc.addEventListener("click", () => changeDim(1));
     genStp.dec.addEventListener("click", () => { if (state.combo.k > 1) { state.combo.k--; markStale(); renderEditors(true); } });
     genStp.inc.addEventListener("click", () => { if (state.combo.k < 5) { state.combo.k++; while (state.combo.generators.length < state.combo.k) state.combo.generators.push(resizeArr([], state.combo.dim)); markStale(); renderEditors(true); } });
-    solveBtn.addEventListener("click", () => solveCurrent(true, true));
+    solveBtn.addEventListener("click", () => { if (solveCurrent(true, true) && root.LASS && root.LASS.sfx) root.LASS.sfx.solve(); });
     presetBtn.addEventListener("click", () => {
+      if (root.LASS && root.LASS.sfx) root.LASS.sfx.preset();
       const grp = state.mode === "expr" ? "innerProduct" : "vectors", st = activeState(), nextIdx = st.edited ? st.presetIdx : (st.presetIdx + 1) % presets.getPresetCount(grp), p = presets.getPreset(grp, nextIdx), dimChanged = st.dim !== p.dim;
       st.presetIdx = nextIdx; st.dim = p.dim; st.caption = p.title; st.edited = false;
       if (state.mode === "ops") { state.ops.u = p.u; state.ops.v = p.v; state.ops.c = p.c; state.ops.k = "1"; }
@@ -334,6 +347,7 @@
       renderEditors(dimChanged); solveCurrent(true, false);
     });
     clearBtn.addEventListener("click", () => {
+      if (root.LASS && root.LASS.sfx) root.LASS.sfx.clear();
       const st = activeState(); st.edited = true; st.caption = "Cleared";
       if (state.mode === "ops") { state.ops.u = resizeArr([], st.dim); state.ops.v = resizeArr([], st.dim); state.ops.c = "1"; state.ops.k = "1"; }
       else if (state.mode === "combo") { state.combo.generators = Array.from({ length: state.combo.k }, () => resizeArr([], st.dim)); state.combo.target = resizeArr([], st.dim); }

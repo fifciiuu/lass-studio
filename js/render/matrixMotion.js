@@ -81,9 +81,10 @@
   /** @param {HTMLElement} cellEl @returns {string} */
   function readCellText(cellEl) {
     const input = /** @type {HTMLInputElement | null} */ (cellEl.querySelector("input"));
-    if (input) return input.value;
+    if (input) return input.value.trim();
     const span = /** @type {HTMLElement | null} */ (cellEl.querySelector(".lass-cell-text"));
-    return (span ? span.textContent : cellEl.textContent) || "";
+    const raw = span ? span.textContent : (cellEl.dataset.value !== undefined ? cellEl.dataset.value : cellEl.textContent);
+    return String(raw || "").trim();
   }
 
   /** @param {HTMLInputElement} input */
@@ -98,12 +99,20 @@
     for (let i = 0; i < drums.length; i++) drums[i].remove();
     const input = /** @type {HTMLInputElement | null} */ (cellEl.querySelector("input"));
     if (input) {
-      if (val !== undefined) input.value = val;
+      if (val !== undefined) {
+        input.value = val;
+        cellEl.dataset.value = val;
+      }
       input.readOnly = false; input.tabIndex = 0;
       input.style.opacity = ""; input.style.pointerEvents = ""; input.style.transition = "";
     } else {
       const span = ensureContentNode(cellEl);
-      if (val !== undefined) span.textContent = val;
+      if (val !== undefined) {
+        span.textContent = val;
+        cellEl.dataset.value = val;
+      } else if (cellEl.dataset.value === undefined) {
+        cellEl.dataset.value = (span.textContent || "").trim();
+      }
       span.style.opacity = ""; span.style.transition = "";
     }
   }
@@ -172,15 +181,34 @@
       return;
     }
     applyColWidths(gridEl, st.expandedChars);
-    void gridEl.offsetWidth;
     const token = ++motionToken;
     gridTokens.set(gridEl, token);
-    let mutated = 0, finished = 0, done = false;
+    /** @type {Array<{ cell: HTMLElement, prevVal: string, nextVal: string }>} */
+    const changes = [];
+    for (let r = 0; r < st.rows; r++) {
+      for (let c = 0; c < st.cols; c++) {
+        const cell = st.cells[r][c];
+        if (!cell) continue;
+        const prevVal = st.prevValues[r][c], nextVal = String(nextValues[r][c]).trim();
+        if (prevVal === nextVal) { restoreCell(cell, nextVal); continue; }
+        changes.push({ cell, prevVal, nextVal });
+      }
+    }
+    if (changes.length === 0) {
+      applyColWidths(gridEl, st.settledChars);
+      if (typeof opts.onSettled === "function") opts.onSettled();
+      return;
+    }
+
+    let finished = 0, done = false;
+    /** @type {number | null} */
+    let startRafId = null;
     /** @type {ReturnType<typeof setTimeout> | null} */
     let fallback = null;
     const finalize = (/** @type {boolean} */ notify) => {
       if (done) return;
       done = true;
+      if (startRafId !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(startRafId);
       if (fallback !== null) clearTimeout(fallback);
       activeRecords.delete(record);
       commitAllCells(st.cells, nextValues);
@@ -188,18 +216,20 @@
       if (notify && token > cancelWatermark && gridTokens.get(gridEl) === token && typeof opts.onSettled === "function") opts.onSettled();
     };
     const record = { token, gridEl, abort: () => finalize(false) };
+    activeRecords.add(record);
 
-    for (let r = 0; r < st.rows; r++) {
-      for (let c = 0; c < st.cols; c++) {
-        const cell = st.cells[r][c];
-        if (!cell) continue;
-        const prevVal = st.prevValues[r][c], nextVal = String(nextValues[r][c]);
-        if (prevVal === nextVal) { restoreCell(cell, nextVal); continue; }
-        mutated++;
+    // Defer spin kickoff to a clean animation frame so Step 0 -> Step 1 header/Play button DOM
+    // mutations lay out before mutated-cell glows and odometer drums begin animating.
+    const beginSpin = () => {
+      startRafId = null;
+      if (done || token <= cancelWatermark || gridTokens.get(gridEl) !== token) return;
+      for (let i = 0; i < changes.length; i++) {
+        const { cell, prevVal, nextVal } = changes[i];
         cell.classList.add("is-spinning");
         const input = /** @type {HTMLInputElement | null} */ (cell.querySelector("input"));
         if (input) { lockInput(input); input.style.opacity = "0"; input.value = nextVal; }
         else { const span = ensureContentNode(cell); span.textContent = nextVal; span.style.opacity = "0"; }
+        cell.dataset.value = nextVal;
 
         const drumEl = document.createElement("div"), trackEl = document.createElement("div");
         const f1 = document.createElement("div"), f2 = document.createElement("div");
@@ -210,14 +240,15 @@
         trackEl.append(f1, f2); drumEl.appendChild(trackEl);
         drumEl.addEventListener("animationend", (e) => {
           if (e.target !== drumEl || token <= cancelWatermark || gridTokens.get(gridEl) !== token) return;
-          if (++finished >= mutated) finalize(true);
+          if (++finished >= changes.length) finalize(true);
         });
         cell.appendChild(drumEl);
       }
-    }
-    if (mutated === 0) { applyColWidths(gridEl, st.settledChars); if (typeof opts.onSettled === "function") opts.onSettled(); return; }
-    activeRecords.add(record);
-    fallback = setTimeout(() => finalize(true), FALLBACK_MS);
+      fallback = setTimeout(() => finalize(true), FALLBACK_MS);
+    };
+
+    if (typeof requestAnimationFrame === "function") startRafId = requestAnimationFrame(beginSpin);
+    else beginSpin();
   }
 
   /** Pure 400ms fade swap (160ms out -> swap -> 240ms in) with unified rectangular .lass-swap-halo. @param {HTMLElement} gridEl @param {{ kind: "row" | "col", indices: number[], nextValues: string[][], shrinkAfterSpin?: boolean, instant?: boolean, minColChars?: number[], onSettled?: () => void }} config */
@@ -235,26 +266,20 @@
     gridTokens.set(gridEl, token);
     const isRow = config.kind !== "col", limit = isRow ? st.rows : st.cols;
     const tracks = Array.from(new Set((config.indices || []).filter((i) => Number.isInteger(i) && i >= 0 && i < limit)));
-    const halos = tracks.map((idx) => {
-      const halo = document.createElement("div");
-      halo.className = "lass-swap-halo";
-      halo.setAttribute("aria-hidden", "true");
-      halo.style.gridRow = isRow ? String(idx + 1) : "1 / -1";
-      halo.style.gridColumn = isRow ? "1 / -1" : String(idx + 1);
-      gridEl.appendChild(halo);
-      return halo;
-    });
+    /** @type {HTMLDivElement[]} */
+    let halos = [];
 
-    /** @type {Array<{ r: number, c: number, node: HTMLElement }>} */
+    /** @type {Array<{ r: number, c: number, cell: HTMLElement, node: HTMLElement }>} */
     const affected = [];
     for (let r = 0; r < st.rows; r++) {
       for (let c = 0; c < st.cols; c++) {
         if (!st.cells[r][c] || !tracks.includes(isRow ? r : c)) continue;
-        const node = ensureContentNode(st.cells[r][c]);
+        const cell = st.cells[r][c];
+        const node = ensureContentNode(cell);
         if (node instanceof HTMLInputElement) lockInput(node);
         node.style.transition = "none";
         node.style.opacity = "1";
-        affected.push({ r, c, node });
+        affected.push({ r, c, cell, node });
       }
     }
     void gridEl.offsetWidth;
@@ -274,6 +299,7 @@
       for (let i = 0; i < timers.length; i++) clearTimeout(timers[i]);
       activeRecords.delete(record);
       for (let i = 0; i < halos.length; i++) halos[i].remove();
+      halos = [];
       commitAllCells(st.cells, config.nextValues);
       applyColWidths(gridEl, st.settledChars);
       if (notify && token > cancelWatermark && gridTokens.get(gridEl) === token && typeof config.onSettled === "function") config.onSettled();
@@ -285,13 +311,15 @@
       if (done || swapped || token <= cancelWatermark || gridTokens.get(gridEl) !== token) return;
       swapped = true;
       for (let i = 0; i < affected.length; i++) {
-        const it = affected[i], v = String(config.nextValues[it.r][it.c]);
+        const it = affected[i], v = String(config.nextValues[it.r][it.c]).trim();
         it.node.style.transition = "none";
         it.node.style.opacity = "0";
         if (it.node instanceof HTMLInputElement) it.node.value = v; else it.node.textContent = v;
+        it.cell.dataset.value = v;
       }
       void gridEl.offsetWidth;
       const beginFadeIn = () => {
+        swapRafId = null;
         if (done || token <= cancelWatermark || gridTokens.get(gridEl) !== token) return;
         for (let i = 0; i < affected.length; i++) {
           affected[i].node.style.transition = `opacity ${SWAP_IN_MS}ms ${EASE_OUT}`;
@@ -304,18 +332,28 @@
     };
 
     const beginFadeOut = () => {
+      startRafId = null;
       if (done || token <= cancelWatermark || gridTokens.get(gridEl) !== token) return;
+      // Mount unified row/column swap halos on the exact same animation frame that cell fade-out begins
+      halos = tracks.map((idx) => {
+        const halo = document.createElement("div");
+        halo.className = "lass-swap-halo";
+        halo.setAttribute("aria-hidden", "true");
+        halo.style.gridRow = isRow ? String(idx + 1) : "1 / -1";
+        halo.style.gridColumn = isRow ? "1 / -1" : String(idx + 1);
+        gridEl.appendChild(halo);
+        return halo;
+      });
       for (let i = 0; i < affected.length; i++) {
         affected[i].node.style.transition = `opacity ${SWAP_OUT_MS}ms ease-out`;
+        affected[i].node.style.opacity = "0";
       }
-      void gridEl.offsetWidth;
-      for (let i = 0; i < affected.length; i++) affected[i].node.style.opacity = "0";
       timers.push(setTimeout(performSwapAndFadeIn, SWAP_OUT_MS));
     };
 
     if (typeof requestAnimationFrame === "function") startRafId = requestAnimationFrame(beginFadeOut);
     else beginFadeOut();
-    timers.push(setTimeout(() => finalize(true), Math.max(FALLBACK_MS, SWAP_TOTAL_MS + 180)));
+    timers.push(setTimeout(() => finalize(true), Math.max(FALLBACK_MS, SWAP_TOTAL_MS + 220)));
   }
 
   const api = Object.freeze({

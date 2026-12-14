@@ -21,7 +21,7 @@
     initialized: false, mode: "system", activeModes: [], auditTarget: "rref", inverseMethod: "gaussJordan",
     useInverseB: false, presetIndex: { system: 0, audit: 4, homogeneous: 4, inverse: 0, factor: 0 },
     lastExportMatrix: [], matrixA: null, controlRail: null, stageCtrl: null, bInputs: [],
-    bWrapEl: null, bBracketEl: null, auditPanelEl: null, auditControlsEl: null, inverseControlsEl: null,
+    bWrapEl: null, bBracketEl: null, editorsColEl: null, auditPanelEl: null, auditControlsEl: null, inverseControlsEl: null,
     inverseBWrapEl: null, inverseBCheckEl: null, singularityBadgeSlotEl: null, auditBadgeHostEl: null,
     auditClassEl: null, dockCardEl: null, dockStaleEl: null, dockBodyEl: null, sendBarEl: null,
     modePills: {}, formPills: {}, invMethodPills: {}
@@ -83,6 +83,14 @@
   /** @param {TimelineStep[]} steps */
   function setStageSteps(steps) { if (st.stageCtrl) st.stageCtrl.setSteps(steps, { bracket: "square" }); }
 
+  /** Trigger short GPU enter animation cleanly. @param {HTMLElement | null} node @param {string} cls */
+  function triggerEnter(node, cls) {
+    if (!node) return;
+    node.classList.remove(cls);
+    void node.offsetWidth;
+    node.classList.add(cls);
+  }
+
   /** Build a WAI-ARIA tablist pill bar with Arrow/Home/End keyboard navigation. @param {readonly { id: string, label: string }[]} defs @param {string} ariaLabel @param {() => string} getActive @param {(id: string) => void} onSelect @param {Record<string, HTMLButtonElement>} storeMap @param {boolean} [compact] */
   function buildPillBar(defs, ariaLabel, getActive, onSelect, storeMap, compact) {
     const bar = /** @type {HTMLDivElement} */ (el("div", compact ? "lass-pill-bar lass-pill-bar-compact" : "lass-pill-bar"));
@@ -91,7 +99,7 @@
     for (let i = 0; i < defs.length; i++) {
       const def = defs[i], active = def.id === activeId;
       const btn = /** @type {HTMLButtonElement} */ (el("button", active ? "lass-pill is-active" : "lass-pill", def.label));
-      btn.type = "button"; btn.setAttribute("role", "tab");
+      btn.type = "button"; btn.dataset.sfx = "custom"; btn.setAttribute("role", "tab");
       btn.setAttribute("aria-selected", String(active)); btn.tabIndex = active ? 0 : -1;
       btn.addEventListener("click", () => onSelect(def.id));
       storeMap[def.id] = btn; bar.appendChild(btn);
@@ -129,6 +137,7 @@
     st.dockCardEl.classList.remove("lass-solve-pulse");
     void st.dockCardEl.offsetWidth;
     st.dockCardEl.classList.add("lass-solve-pulse");
+    triggerEnter(st.dockBodyEl, "lass-result-enter");
   }
   function hideSingularityBadge() {
     if (!st.singularityBadgeSlotEl) return;
@@ -259,12 +268,16 @@
 
     st.lastExportMatrix = exportMatrix;
     st.sendBarEl.hidden = false;
-    st.sendBarEl.appendChild(el("span", "lass-send-label", "Send Result To"));
+    const sendHead = el("div", "lass-send-head");
+    if (typeof main.createSendIcon === "function") sendHead.appendChild(main.createSendIcon());
+    sendHead.appendChild(el("span", "lass-send-label", "Send Result To"));
+    st.sendBarEl.appendChild(sendHead);
     const group = el("div", "lass-send-targets");
     for (let i = 0; i < targets.length; i++) {
       const t = targets[i];
       const btn = /** @type {HTMLButtonElement} */ (el("button", "lass-btn lass-btn-secondary lass-send-btn", t.label));
       btn.type = "button";
+      btn.dataset.sfx = "custom";
       btn.disabled = !t.enabled;
       btn.addEventListener("click", () => {
         if (st.lastExportMatrix.length === 0) return;
@@ -548,9 +561,11 @@
         setStageSteps(fac.steps); renderFactorResult(fac);
       }
       pulseAnswerDock();
+      return true;
     } catch (err) {
       const e = /** @type {any} */ (err);
       showToast(e && e.message ? e.message : "Unable to solve matrix input.", e && e.code);
+      return false;
     }
   }
 
@@ -578,11 +593,13 @@
   }
 
   function handlePresetClick() {
+    if (L().sfx) L().sfx.preset();
     const presets = L().presets, count = presets ? presets.getPresetCount(getPresetGroup(st.mode)) : 5;
     loadPreset((st.presetIndex[st.mode] + 1) % count, { animate: true });
   }
 
   function handleClear() {
+    if (L().sfx) L().sfx.clear();
     stopMotion(); clearAllCellErrors(); clearToast();
     if (st.matrixA) {
       st.matrixA.clear({ animate: true });
@@ -613,21 +630,30 @@
     if (st.auditPanelEl) st.auditPanelEl.hidden = st.mode !== "audit";
     if (st.inverseControlsEl) st.inverseControlsEl.hidden = st.mode !== "inverse";
     if (st.inverseBWrapEl) st.inverseBWrapEl.hidden = st.mode !== "inverse" || !isFeatureEnabled("gaussJordan.solveByInverse");
-    if (!cfg || !cfg.skipSolve) loadPreset(st.presetIndex[st.mode], { animate: false });
+    if (!cfg || !cfg.skipSolve) {
+      triggerEnter(st.editorsColEl, "lass-subtab-enter");
+      if (L().sfx) L().sfx.tab();
+      loadPreset(st.presetIndex[st.mode], { animate: false });
+    }
   }
 
   /** @param {string} nextForm */
   function setAuditTarget(nextForm) {
     const target = nextForm === "ref" ? "ref" : "rref";
     if (target === st.auditTarget) return;
-    stopMotion(); st.auditTarget = target; syncPillGroup(st.formPills, st.auditTarget); solve();
+    stopMotion(); st.auditTarget = target; syncPillGroup(st.formPills, st.auditTarget);
+    if (L().sfx) L().sfx.tab();
+    solve();
   }
 
   /** @param {string} nextMethod */
   function setInverseMethod(nextMethod) {
     const target = nextMethod === "shortcut2x2" && isFeatureEnabled("gaussJordan.shortcut2x2") ? "shortcut2x2" : "gaussJordan";
     if (target === st.inverseMethod) return;
-    stopMotion(); st.inverseMethod = target; syncInverseSubControls(); solve();
+    stopMotion(); st.inverseMethod = target; syncInverseSubControls();
+    triggerEnter(st.editorsColEl, "lass-subtab-enter");
+    if (L().sfx) L().sfx.tab();
+    solve();
   }
 
   /** Receive a matrix piped from another workspace (Gauss-Jordan -> Linear System; Invert -> Matrix Inverse [A | I]). @param {Array<Array<any>>} M @param {{ mode?: string, method?: "gaussJordan" | "shortcut2x2" }} [options] */
@@ -711,9 +737,17 @@
     inputCard.appendChild(inputHead);
 
     st.controlRail = matrixInput.createControlRail({
-      onSolve: solve, onPreset: handlePresetClick, onClear: handleClear, presetNumber: 1, presetTitle: ""
+      onSolve: () => { if (solve() && L().sfx) L().sfx.solve(); },
+      onPreset: handlePresetClick,
+      onClear: handleClear,
+      presetNumber: 1,
+      presetTitle: ""
     });
+    st.controlRail.solveBtn.dataset.sfx = "custom";
+    st.controlRail.presetBtn.dataset.sfx = "custom";
+    st.controlRail.clearBtn.dataset.sfx = "custom";
     const editorsCol = el("div", "lass-editors-area"), sysRow = el("div", "lass-gj-system-inputs");
+    st.editorsColEl = editorsCol;
     st.matrixA = matrixInput.createMatrixInput({ name: "Matrix A", rows: 3, cols: 3, onEdit: handleEdit, onSolve: solve });
     st.matrixA.gridEl.addEventListener("focusout", (e) => {
       if (e.target instanceof HTMLInputElement && !e.target.readOnly) commitSingularityBadgeIfValid();

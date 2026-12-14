@@ -1,5 +1,6 @@
 /* LASS Studio — Design Tokens & Custom Fine-Pointer Cursors
- * Palette Mood: Warm Milk & Blueberry Stationery
+ * Light Theme: Warm Milk & Blueberry Stationery
+ * Dark Theme: Midnight Blueberry Stationery
  */
 
 :root,
@@ -26,6 +27,7 @@
   --lass-accent-deep: #2F6FD6;
   --lass-accent-deep-hover: #245BB5;
   --lass-accent-ink: #1F56B0;
+  --lass-on-accent: #FFFFFF;
   --lass-wisteria: #7667C9;
   --lass-wisteria-ink: #4A3A96;
   --lass-wisteria-wash: #F2EFFD;
@@ -40,6 +42,34 @@
   --lass-stale-ink: #7D5318;
   --lass-stale-wash: #FBF2E3;
 
+  /* Honey-Gold Completion Aura */
+  --lass-honey: #D89B3C;
+  --lass-honey-ink: #7A4E0B;
+  --lass-honey-wash: #FBF1DC;
+  --lass-honey-glow: rgba(216, 155, 60, 0.24);
+  --lass-honey-border: rgba(216, 155, 60, 0.62);
+
+  /* Surface Washes, Sheens & Motion Glows */
+  --lass-topbar-bg: linear-gradient(180deg, rgba(255, 253, 248, 0.96) 0%, rgba(252, 249, 242, 0.93) 100%);
+  --lass-topbar-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.72), 0 4px 14px -8px rgba(50, 43, 40, 0.12);
+  --lass-shell-glow-1: rgba(231, 242, 254, 0.68);
+  --lass-shell-glow-2: rgba(251, 242, 227, 0.72);
+  --lass-canvas-notice-bg: rgba(252, 249, 242, 0.94);
+  --lass-spin-glow-bg: linear-gradient(180deg, rgba(207, 230, 253, 0.72) 0%, rgba(231, 242, 254, 0.56) 100%);
+  --lass-swap-halo-bg: linear-gradient(90deg, rgba(207, 230, 253, 0.78), rgba(242, 247, 255, 0.92), rgba(207, 230, 253, 0.78));
+  --lass-cell-changed-bg: rgba(231, 242, 254, 0.56);
+  --lass-ext-copied-bg: rgba(231, 242, 254, 0.34);
+  --lass-sheen-top: rgba(255, 255, 255, 0.92);
+  --lass-sheen-soft: rgba(255, 255, 255, 0.72);
+
+  /* Canvas Palette Tokens */
+  --lass-canvas-bg: #FCF9F2;
+  --lass-canvas-grid: #EDE6D8;
+  --lass-canvas-axis: #BFB39E;
+  --lass-canvas-dot: rgba(117, 106, 99, 0.28);
+  --lass-canvas-label: #756A63;
+  --lass-canvas-vec-b: #322B28;
+
   /* Z-Index Ladder */
   --z-base: 1;
   --z-sticky: 20;
@@ -50,14 +80,23 @@
   --lass-font-sans: "Segoe UI", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
   --lass-font-mono: "Cascadia Mono", "Consolas", "SFMono-Regular", "Menlo", monospace;
 
-  /* Radii & Elevation */
+  /* Radii & Static Multi-Layer Elevation */
   --lass-radius-sm: 6px;
   --lass-radius-md: 10px;
   --lass-radius-lg: 14px;
   --lass-radius-pill: 999px;
-  --lass-shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 1px 2px rgba(50, 43, 40, 0.05), 0 8px 22px -6px rgba(50, 43, 40, 0.09);
-  --lass-shadow-float: inset 0 1px 0 rgba(255, 255, 255, 0.98), 0 12px 28px -6px rgba(50, 43, 40, 0.13), 0 3px 8px rgba(50, 43, 40, 0.06);
-  --lass-shadow-inset: inset 0 1px 3px rgba(50, 43, 40, 0.06), inset 0 0 0 1px rgba(255, 255, 255, 0.65);
+  --lass-shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 1px 2px rgba(50, 43, 40, 0.06), 0 10px 24px -8px rgba(50, 43, 40, 0.11);
+  --lass-shadow-card-hover: inset 0 1px 0 rgba(255, 255, 255, 0.98), 0 4px 12px rgba(50, 43, 40, 0.07), 0 16px 32px -10px rgba(47, 111, 214, 0.20);
+  --lass-shadow-tile: inset 0 0 0 3px var(--lass-bg), inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 2px 5px rgba(50, 43, 40, 0.06), 0 12px 26px -10px rgba(50, 43, 40, 0.13);
+  --lass-shadow-tile-hover: inset 0 0 0 3px var(--lass-accent-wash), inset 0 1px 0 rgba(255, 255, 255, 0.98), 0 6px 14px rgba(50, 43, 40, 0.07), 0 18px 34px -10px rgba(47, 111, 214, 0.22);
+  --lass-shadow-float: inset 0 1px 0 rgba(255, 255, 255, 0.98), 0 14px 32px -8px rgba(50, 43, 40, 0.16), 0 4px 10px rgba(50, 43, 40, 0.07);
+  --lass-shadow-inset: inset 0 1px 4px rgba(50, 43, 40, 0.07), inset 0 0 0 1px rgba(255, 255, 255, 0.68);
+  --lass-shadow-tray: inset 0 1px 3px rgba(50, 43, 40, 0.08), inset 0 1px 1px rgba(50, 43, 40, 0.04), 0 1px 0 rgba(255, 255, 255, 0.8);
+  --lass-shadow-pill-active: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 1px 3px rgba(47, 111, 214, 0.16), 0 2px 6px -1px rgba(50, 43, 40, 0.08);
+  --lass-shadow-keycap: inset 0 1px 0 rgba(255, 255, 255, 0.94), 0 1.5px 0 var(--lass-border-strong), 0 3px 8px -2px rgba(50, 43, 40, 0.08);
+  --lass-shadow-keycap-hover: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 2px 0 rgba(78, 154, 241, 0.48), 0 6px 14px -4px rgba(47, 111, 214, 0.22);
+  --lass-shadow-keycap-primary: inset 0 1px 0 rgba(255, 255, 255, 0.30), 0 2px 0 var(--lass-accent-ink), 0 5px 12px -2px rgba(47, 111, 214, 0.30);
+  --lass-shadow-keycap-primary-hover: inset 0 1px 0 rgba(255, 255, 255, 0.36), 0 2px 0 var(--lass-accent-ink), 0 8px 18px -3px rgba(47, 111, 214, 0.38);
 
   /* Motion */
   --lass-ease: cubic-bezier(0.22, 1, 0.36, 1);
@@ -67,6 +106,94 @@
   --cursor-default: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M4 3 L18 10.5 L11.5 12.5 L9.5 19 Z' fill='%23FFFFFF' stroke='%23322B28' stroke-width='1.75' stroke-linejoin='round'/%3E%3Ccircle cx='14.5' cy='15.5' r='1.8' fill='%234E9AF1'/%3E%3C/svg%3E") 4 3, default;
   --cursor-pointer: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M8 4 C9.1 4 10 4.9 10 6 V11 H11.5 C12.4 11 13.1 11.7 13.1 12.5 H14.5 C15.4 12.5 16.1 13.2 16.1 14 H17.4 C18.2 14 18.8 14.6 18.8 15.5 V17.5 C18.8 19.6 17.2 21 15 21 H10.2 C8.5 21 7.1 20.1 6.3 18.7 L4.6 15.8 C4.1 15 4.4 14 5.2 13.5 C6 13 7 13.3 7.5 14.1 L8 15 V6 C8 4.9 7.1 4 8 4 Z' fill='%23FFFFFF' stroke='%23322B28' stroke-width='1.65' stroke-linejoin='round'/%3E%3Crect x='9.5' y='19.2' width='6.5' height='2.2' rx='1' fill='%234E9AF1'/%3E%3C/svg%3E") 8 4, pointer;
   --cursor-text: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M9 5 H15 M9 19 H15 M12 5 V19' fill='none' stroke='%23322B28' stroke-width='1.75' stroke-linecap='round'/%3E%3Cpath d='M10 12 H14' fill='none' stroke='%234E9AF1' stroke-width='1.75' stroke-linecap='round'/%3E%3C/svg%3E") 12 12, text;
+}
+
+/* Dark Theme: Midnight Blueberry Stationery */
+[data-theme="dark"],
+[data-theme="dark"] .lass-root {
+  /* Core Surfaces & Ink */
+  --lass-bg: #151821;
+  --lass-bg-subtle: #1C212E;
+  --lass-bg-hover: #252C3D;
+  --lass-paper-well: #11141C;
+  --lass-paper-dot: rgba(168, 184, 214, 0.14);
+  --lass-card: #1D2230;
+  --lass-card-sheen: #191E2B;
+  --lass-ink: #F2EEE6;
+  --lass-ink-secondary: #C5BFAF;
+  --lass-ink-muted: #928C80;
+  --lass-border: #2E3548;
+  --lass-border-strong: #414B66;
+
+  /* Luminous Accessible Accents */
+  --lass-accent: #6EB0FF;
+  --lass-accent-wash: #1E2E47;
+  --lass-sky-glint: #243857;
+  --lass-sky-keycap: #4B8DF0;
+  --lass-accent-deep: #3A7BE0;
+  --lass-accent-deep-hover: #4C8BF0;
+  --lass-accent-ink: #9AC7FF;
+  --lass-on-accent: #FFFFFF;
+  --lass-wisteria: #9B8DF2;
+  --lass-wisteria-ink: #C0B6FF;
+  --lass-wisteria-wash: #272242;
+  --lass-ochre: #DDA15E;
+  --lass-amber-ink: #F5C27D;
+  --lass-matcha: #6AC28E;
+  --lass-matcha-ink: #8EE0B0;
+  --lass-matcha-wash: #1B3328;
+  --lass-coral: #F08288;
+  --lass-coral-ink: #FFAAB0;
+  --lass-coral-wash: #3B1F24;
+  --lass-stale-ink: #F7C97E;
+  --lass-stale-wash: #342A18;
+
+  /* Honey-Gold Completion Aura */
+  --lass-honey: #E6A94C;
+  --lass-honey-ink: #F7C97E;
+  --lass-honey-wash: #342A18;
+  --lass-honey-glow: rgba(230, 169, 76, 0.28);
+  --lass-honey-border: rgba(230, 169, 76, 0.56);
+
+  /* Surface Washes, Sheens & Motion Glows */
+  --lass-topbar-bg: linear-gradient(180deg, rgba(25, 30, 43, 0.97) 0%, rgba(21, 24, 33, 0.95) 100%);
+  --lass-topbar-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.06), 0 6px 18px -6px rgba(4, 6, 12, 0.55);
+  --lass-shell-glow-1: rgba(58, 123, 224, 0.14);
+  --lass-shell-glow-2: rgba(230, 169, 76, 0.08);
+  --lass-canvas-notice-bg: rgba(21, 24, 33, 0.92);
+  --lass-spin-glow-bg: linear-gradient(180deg, rgba(110, 176, 255, 0.26) 0%, rgba(30, 46, 71, 0.42) 100%);
+  --lass-swap-halo-bg: linear-gradient(90deg, rgba(58, 123, 224, 0.28), rgba(110, 176, 255, 0.36), rgba(58, 123, 224, 0.28));
+  --lass-cell-changed-bg: rgba(110, 176, 255, 0.18);
+  --lass-ext-copied-bg: rgba(110, 176, 255, 0.12);
+  --lass-sheen-top: rgba(255, 255, 255, 0.06);
+  --lass-sheen-soft: rgba(255, 255, 255, 0.04);
+
+  /* Canvas Palette Tokens */
+  --lass-canvas-bg: #151821;
+  --lass-canvas-grid: #252C3D;
+  --lass-canvas-axis: #4F5B78;
+  --lass-canvas-dot: rgba(168, 184, 214, 0.22);
+  --lass-canvas-label: #C5BFAF;
+  --lass-canvas-vec-b: #F2EEE6;
+
+  /* Deeper Dark Elevation */
+  --lass-shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 6px rgba(4, 6, 12, 0.35), 0 12px 28px -8px rgba(4, 6, 12, 0.50);
+  --lass-shadow-card-hover: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 6px 16px rgba(4, 6, 12, 0.42), 0 18px 34px -10px rgba(58, 123, 224, 0.28);
+  --lass-shadow-tile: inset 0 0 0 3px var(--lass-bg), inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 6px rgba(4, 6, 12, 0.38), 0 14px 28px -10px rgba(4, 6, 12, 0.52);
+  --lass-shadow-tile-hover: inset 0 0 0 3px var(--lass-accent-wash), inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 8px 18px rgba(4, 6, 12, 0.44), 0 18px 34px -10px rgba(110, 176, 255, 0.24);
+  --lass-shadow-float: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 16px 36px -8px rgba(4, 6, 12, 0.65), 0 4px 12px rgba(4, 6, 12, 0.42);
+  --lass-shadow-inset: inset 0 2px 5px rgba(4, 6, 12, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+  --lass-shadow-tray: inset 0 1px 3px rgba(4, 6, 12, 0.48), 0 1px 0 rgba(255, 255, 255, 0.05);
+  --lass-shadow-pill-active: inset 0 1px 0 rgba(255, 255, 255, 0.09), 0 2px 6px rgba(4, 6, 12, 0.36);
+  --lass-shadow-keycap: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 1.5px 0 rgba(4, 6, 12, 0.55), 0 3px 8px -2px rgba(4, 6, 12, 0.40);
+  --lass-shadow-keycap-hover: inset 0 1px 0 rgba(255, 255, 255, 0.10), 0 2px 0 rgba(110, 176, 255, 0.36), 0 6px 14px -4px rgba(58, 123, 224, 0.32);
+  --lass-shadow-keycap-primary: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 2px 0 #1B4284, 0 6px 14px -2px rgba(4, 6, 12, 0.48);
+  --lass-shadow-keycap-primary-hover: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 2px 0 #1B4284, 0 8px 20px -3px rgba(110, 176, 255, 0.34);
+
+  /* Dark-Mode 24x24 Fine-Pointer SVG Cursors */
+  --cursor-default: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M4 3 L18 10.5 L11.5 12.5 L9.5 19 Z' fill='%231D2230' stroke='%23F2EEE6' stroke-width='1.75' stroke-linejoin='round'/%3E%3Ccircle cx='14.5' cy='15.5' r='1.8' fill='%236EB0FF'/%3E%3C/svg%3E") 4 3, default;
+  --cursor-pointer: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M8 4 C9.1 4 10 4.9 10 6 V11 H11.5 C12.4 11 13.1 11.7 13.1 12.5 H14.5 C15.4 12.5 16.1 13.2 16.1 14 H17.4 C18.2 14 18.8 14.6 18.8 15.5 V17.5 C18.8 19.6 17.2 21 15 21 H10.2 C8.5 21 7.1 20.1 6.3 18.7 L4.6 15.8 C4.1 15 4.4 14 5.2 13.5 C6 13 7 13.3 7.5 14.1 L8 15 V6 C8 4.9 7.1 4 8 4 Z' fill='%231D2230' stroke='%23F2EEE6' stroke-width='1.65' stroke-linejoin='round'/%3E%3Crect x='9.5' y='19.2' width='6.5' height='2.2' rx='1' fill='%236EB0FF'/%3E%3C/svg%3E") 8 4, pointer;
+  --cursor-text: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M9 5 H15 M9 19 H15 M12 5 V19' fill='none' stroke='%23F2EEE6' stroke-width='1.75' stroke-linecap='round'/%3E%3Cpath d='M10 12 H14' fill='none' stroke='%236EB0FF' stroke-width='1.75' stroke-linecap='round'/%3E%3C/svg%3E") 12 12, text;
 }
 
 @media (prefers-reduced-motion: reduce) {

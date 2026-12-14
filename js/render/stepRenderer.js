@@ -255,6 +255,7 @@
         const span = document.createElement("span");
         span.className = "lass-cell-text";
         span.textContent = values[r][c];
+        cell.dataset.value = values[r][c];
         cell.appendChild(span);
         gridEl.appendChild(cell);
         cells[r][c] = cell;

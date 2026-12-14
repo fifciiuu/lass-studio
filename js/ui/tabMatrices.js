@@ -21,10 +21,18 @@
   /** @type {Record<string, any>} */
   const st = {
     mounted: false, mode: "multiply", combOp: "+", presetIdx: 0, edited: false, hasSolved: false, pipeChoice: "AB",
-    panelEl: null, inputA: null, inputB: null, rail: null, expStepper: null, idStepper: null, cInput: null, dInput: null,
+    panelEl: null, editorsEl: null, inputA: null, inputB: null, rail: null, expStepper: null, idStepper: null, cInput: null, dInput: null,
     plusOpBtn: null, minusOpBtn: null, combParamsEl: null, powerParamsEl: null, idParamsEl: null, idNoteEl: null, editHintEl: null,
     dockCard: null, dockBadgeSlot: null, staleBanner: null, resultGrid: null, sendBar: null, modeButtons: {}, pipeCandidates: []
   };
+
+  /** Trigger a short GPU enter animation cleanly. @param {HTMLElement | null} node @param {string} cls */
+  function triggerEnter(node, cls) {
+    if (!node) return;
+    node.classList.remove(cls);
+    void node.offsetWidth;
+    node.classList.add(cls);
+  }
 
   /** @param {string} tag @param {string} [cls] @param {string} [text] @returns {HTMLElement} */
   function el(tag, cls, text) {
@@ -119,7 +127,12 @@
   /** @param {string} nextMode @param {boolean} [fromUser] */
   function setMode(nextMode, fromUser) {
     if (!MODES.some((m) => m.id === nextMode)) return;
+    const changed = st.mode !== nextMode;
     st.mode = nextMode; syncModeVisibility(); if (!fromUser) return;
+    if (changed) {
+      triggerEnter(st.editorsEl, "lass-subtab-enter");
+      if (root.LASS && root.LASS.sfx) root.LASS.sfx.tab();
+    }
     clearAllErrors(); if (root.LASS && root.LASS.main) root.LASS.main.clearToast();
     const dA = st.inputA ? st.inputA.getDimensions() : { rows: 2, cols: 2 }, dB = st.inputB ? st.inputB.getDimensions() : { rows: 2, cols: 2 };
     const ready = nextMode === "identity" || nextMode === "classify" || nextMode === "multiply" ||
@@ -139,7 +152,10 @@
     st.pipeChoice = selected.label;
     const isSq = selected.matrix.length === selected.matrix[0].length;
     st.sendBar.hidden = false;
-    st.sendBar.appendChild(el("span", "lass-send-label", "Send Result To"));
+    const sendHead = el("div", "lass-send-head");
+    if (typeof main.createSendIcon === "function") sendHead.appendChild(main.createSendIcon());
+    sendHead.appendChild(el("span", "lass-send-label", "Send Result To"));
+    st.sendBar.appendChild(sendHead);
     if (st.pipeCandidates.length > 1) {
       const srcWrap = el("div", "lass-pill-bar lass-pill-bar-compact");
       for (let i = 0; i < st.pipeCandidates.length; i++) {
@@ -155,6 +171,7 @@
         const clone = root.LASS.fraction.cloneMatrix(selected.matrix);
         if (typeof main.sendMatrixTo === "function") main.sendMatrixTo(target.id, clone); else if (target.id === "matrices") receiveMatrix(clone);
       });
+      btn.dataset.sfx = "custom";
       btn.disabled = Boolean(target.squareOnly && !isSq); btnRow.appendChild(btn);
     }
     st.sendBar.appendChild(btnRow);
@@ -242,9 +259,12 @@
         }
       }
       st.hasSolved = true; clearStale(Boolean(pulse)); renderSendBar();
+      if (pulse) triggerEnter(st.resultGrid, "lass-result-enter");
+      return true;
     } catch (err) {
       const e = /** @type {any} */ (err);
       main.showToast(e && e.message ? e.message : "Unable to evaluate matrix operation.", e && e.code ? e.code : "INVALID_INPUT");
+      return false;
     }
   }
 
@@ -299,7 +319,7 @@
     pillBar.setAttribute("role", "tablist"); pillBar.setAttribute("aria-label", "Matrix Operations");
     for (let i = 0; i < MODES.length; i++) {
       const m = MODES[i], btn = btnEl("lass-pill", m.label, () => setMode(m.id, true));
-      btn.id = `lass-mat-tab-${m.id}`; btn.setAttribute("role", "tab"); btn.setAttribute("aria-controls", "lass-matrices-panel");
+      btn.id = `lass-mat-tab-${m.id}`; btn.dataset.sfx = "custom"; btn.setAttribute("role", "tab"); btn.setAttribute("aria-controls", "lass-matrices-panel");
       st.modeButtons[m.id] = btn; pillBar.appendChild(btn);
     }
     pillBar.addEventListener("keydown", (e) => {
@@ -319,10 +339,15 @@
     tools.append(st.powerParamsEl, st.idParamsEl); inHeader.append(el("h2", "lass-card-heading", "Matrix Inputs"), tools);
 
     const wbBody = el("div", "lass-workbench-body"), editors = el("div", "lass-editors-area");
+    st.editorsEl = editors;
     st.rail = matrixInput.createControlRail({
-      onSolve: () => solve(true), onClear: handleClear,
-      onPreset: () => loadPresetAt(st.edited ? st.presetIdx : (st.presetIdx + 1) % root.LASS.presets.getPresetCount("matrices"), true)
+      onSolve: () => { if (solve(true) && root.LASS && root.LASS.sfx) root.LASS.sfx.solve(); },
+      onClear: () => { if (root.LASS && root.LASS.sfx) root.LASS.sfx.clear(); handleClear(); },
+      onPreset: () => { if (root.LASS && root.LASS.sfx) root.LASS.sfx.preset(); loadPresetAt(st.edited ? st.presetIdx : (st.presetIdx + 1) % root.LASS.presets.getPresetCount("matrices"), true); }
     });
+    st.rail.solveBtn.dataset.sfx = "custom";
+    st.rail.presetBtn.dataset.sfx = "custom";
+    st.rail.clearBtn.dataset.sfx = "custom";
     st.combParamsEl = el("div", "lass-matrix-params");
     st.cInput = makeScalarInput("1", "Scalar c"); st.dInput = makeScalarInput("1", "Scalar d");
     const opBar = el("div", "lass-pill-bar lass-pill-bar-compact"), cWrap = el("label", "lass-scalar-row"), dWrap = el("label", "lass-scalar-row");
@@ -345,7 +370,9 @@
     st.staleBanner = el("div", "lass-stale-banner", "Input changed \u2014 click Solve"); st.staleBanner.setAttribute("aria-live", "polite"); st.staleBanner.hidden = true;
     st.resultGrid = el("div", "lass-result-grid"); st.sendBar = el("div", "lass-send-bar"); st.sendBar.hidden = true;
     st.dockCard.append(dockHeader, st.staleBanner, st.resultGrid, st.sendBar);
-    grid.append(inputCard, st.dockCard); section.replaceChildren(headBar, grid);
+    const leftCol = el("div", "lass-matrices-col"), rightCol = el("div", "lass-matrices-col");
+    leftCol.appendChild(inputCard); rightCol.appendChild(st.dockCard);
+    grid.append(leftCol, rightCol); section.replaceChildren(headBar, grid);
     loadPresetAt(0, false);
   }
   function onTabDeactivate() { if (root.LASS && root.LASS.matrixMotion) root.LASS.matrixMotion.cancel(); }

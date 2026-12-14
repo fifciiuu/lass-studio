@@ -107,11 +107,20 @@
     if (st.dockStaleEl) st.dockStaleEl.hidden = !isStale;
   }
 
+  /** Trigger short GPU enter animation cleanly. @param {HTMLElement | null} node @param {string} cls */
+  function triggerEnter(node, cls) {
+    if (!node) return;
+    node.classList.remove(cls);
+    void node.offsetWidth;
+    node.classList.add(cls);
+  }
+
   function pulseAnswerDock() {
     if (!st.dockCardEl) return;
     st.dockCardEl.classList.remove("lass-solve-pulse");
     void st.dockCardEl.offsetWidth;
     st.dockCardEl.classList.add("lass-solve-pulse");
+    triggerEnter(st.dockBodyEl, "lass-result-enter");
   }
 
   /** Recompute committed Nonsingular / Singular status badge on valid square matrices. @param {any[][] | null} parsedMatrix */
@@ -207,12 +216,16 @@
 
     st.lastExportMatrix = matrix;
     st.sendBarEl.hidden = false;
-    st.sendBarEl.appendChild(el("span", "lass-send-label", "Send Result To"));
+    const sendHead = el("div", "lass-send-head");
+    if (typeof main.createSendIcon === "function") sendHead.appendChild(main.createSendIcon());
+    sendHead.appendChild(el("span", "lass-send-label", "Send Result To"));
+    st.sendBarEl.appendChild(sendHead);
     const group = el("div", "lass-send-targets");
     for (let i = 0; i < targets.length; i++) {
       const t = targets[i];
       const btn = /** @type {HTMLButtonElement} */ (el("button", "lass-btn lass-btn-secondary lass-send-btn", t.label));
       btn.type = "button";
+      btn.dataset.sfx = "custom";
       btn.disabled = !t.enabled;
       btn.addEventListener("click", () => {
         if (st.lastExportMatrix.length === 0) return;
@@ -566,6 +579,7 @@
         renderAnswerDock(res, parsed.matrix);
       }
       pulseAnswerDock();
+      return true;
     } catch (err) {
       const e = /** @type {any} */ (err);
       const code = e && e.code ? e.code : "INVALID_INPUT";
@@ -578,6 +592,7 @@
           parsed.matrix
         );
       }
+      return false;
     }
   }
 
@@ -588,7 +603,13 @@
     stopMotion();
     st.mode = nextMode;
     syncModePillsAndCards();
-    if (!cfg || !cfg.skipSolve) solve();
+    if (!cfg || !cfg.skipSolve) {
+      const activeCard = st.mode === "reduction" ? (st.stageCtrl && st.stageCtrl.root)
+        : (st.mode === "diagonal3x3" ? st.diagCardEl : st.permCardEl);
+      triggerEnter(activeCard, "lass-subtab-enter");
+      if (L().sfx) L().sfx.tab();
+      solve();
+    }
   }
 
   /** @param {number} idx @param {{ animate?: boolean }} [cfg] */
@@ -615,12 +636,14 @@
   }
 
   function handlePresetClick() {
+    if (L().sfx) L().sfx.preset();
     const presets = L().presets;
     const count = presets ? presets.getPresetCount("determinants") : 5;
     loadPreset((st.presetIdx + 1) % count, { animate: true });
   }
 
   function handleClear() {
+    if (L().sfx) L().sfx.clear();
     stopMotion();
     clearToast();
     if (st.matrixA) st.matrixA.clear({ animate: true });
@@ -673,6 +696,7 @@
       const active = m.id === st.mode;
       const btn = /** @type {HTMLButtonElement} */ (el("button", active ? "lass-pill is-active" : "lass-pill", m.label));
       btn.type = "button";
+      btn.dataset.sfx = "custom";
       btn.setAttribute("role", "tab");
       btn.setAttribute("aria-selected", String(active));
       btn.tabIndex = active ? 0 : -1;
@@ -706,12 +730,15 @@
     inputHead.append(el("h2", "lass-card-heading", "Matrix Input"), st.badgeSlotEl);
 
     st.controlRail = matrixInput.createControlRail({
-      onSolve: solve,
+      onSolve: () => { if (solve() && L().sfx) L().sfx.solve(); },
       onPreset: handlePresetClick,
       onClear: handleClear,
       presetNumber: 1,
       presetTitle: ""
     });
+    st.controlRail.solveBtn.dataset.sfx = "custom";
+    st.controlRail.presetBtn.dataset.sfx = "custom";
+    st.controlRail.clearBtn.dataset.sfx = "custom";
     const editorsCol = el("div", "lass-editors-area");
     st.matrixA = matrixInput.createMatrixInput({
       name: "Matrix A",

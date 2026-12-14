@@ -551,7 +551,8 @@
         (nextStep.opType === "SWAP" || nextStep.opType === "COL_SWAP") &&
         nextStep.opMeta &&
         typeof nextStep.opMeta.i === "number" &&
-        typeof nextStep.opMeta.j === "number";
+        typeof nextStep.opMeta.j === "number" &&
+        nextStep.opMeta.i !== nextStep.opMeta.j;
 
       if (isForwardSwap && nextStep.opMeta) {
         motion.fadeSwap(liveGridEl, {
@@ -708,6 +709,7 @@
       if (isAnimating || steps.length <= 1 || currentStepIndex >= steps.length - 1) return;
       isAutoPlaying = true;
       const token = ++playToken;
+      syncControls();
       runAutoStep(token);
     });
 
