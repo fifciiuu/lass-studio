@@ -1,13 +1,12 @@
 // @ts-check
 /**
  * LASS Studio — Shared Matrix Motion Engine (js/render/matrixMotion.js)
- * Two-layer 520ms odometer spin, 520ms Over-Under Index Card FLIP swaps with external SVG connector,
+ * Two-layer 520ms odometer spin, 520ms Over-Under Index Card FLIP swaps,
  * diagonal waveClear, column-width stability, and cancel().
  */
 (function (root) {
   "use strict";
 
-  const SVG_NS = "http://www.w3.org/2000/svg";
   const SPIN_MS = 520, SWAP_GLIDE_MS = 520, SWAP_FADE_MS = 160, SWAP_TOTAL_MS = 680, FALLBACK_MS = 600;
   const WAVE_STEP_MS = 25, WAVE_COMMIT_MS = 110, WAVE_TOTAL_MS = 280, WAVE_COOLDOWN_MS = 140;
 
@@ -153,7 +152,7 @@
     if (!gridEl) return;
     if (gridEl.classList) gridEl.classList.remove("is-swapping");
     if (typeof gridEl.querySelectorAll !== "function") return;
-    const leftovers = gridEl.querySelectorAll(".odometer-drum, .lass-swap-halo, .lass-swap-arc");
+    const leftovers = gridEl.querySelectorAll(".odometer-drum, .lass-swap-halo");
     for (let i = 0; i < leftovers.length; i++) leftovers[i].remove();
     const activeCells = gridEl.querySelectorAll(ACTIVE_CELL_SELECTOR);
     for (let i = 0; i < activeCells.length; i++) restoreCell(/** @type {HTMLElement} */ (activeCells[i]));
@@ -182,7 +181,7 @@
     for (let i = 0; i < swappingGrids.length; i++) {
       if (swappingGrids[i].classList) swappingGrids[i].classList.remove("is-swapping");
     }
-    const leftovers = document.querySelectorAll(".odometer-drum, .lass-swap-halo, .lass-swap-arc");
+    const leftovers = document.querySelectorAll(".odometer-drum, .lass-swap-halo");
     for (let i = 0; i < leftovers.length; i++) leftovers[i].remove();
     const activeCells = document.querySelectorAll(ACTIVE_CELL_SELECTOR);
     for (let i = 0; i < activeCells.length; i++) restoreCell(/** @type {HTMLElement} */ (activeCells[i]));
@@ -305,83 +304,8 @@
   }
 
   /**
-   * Build the external inline SVG double-headed swap connector (.lass-swap-arc) via createElementNS (zero innerHTML).
-   * Row swap: vertical curved bracket along left edge spanning Row i center to Row j center.
-   * Column swap: horizontal curved bracket along top edge spanning Col i center to Col j center.
-   * @param {boolean} isRow
-   * @param {HTMLElement | undefined} cellI
-   * @param {HTMLElement | undefined} cellJ
-   * @returns {SVGSVGElement | null}
-   */
-  function buildSwapArc(isRow, cellI, cellJ) {
-    if (typeof document === "undefined" || typeof document.createElementNS !== "function" || !cellI || !cellJ) {
-      return null;
-    }
-    const pad = 6;
-    const svg = document.createElementNS(SVG_NS, "svg");
-    svg.setAttribute("fill", "none");
-    svg.setAttribute("aria-hidden", "true");
-
-    /** @param {string} d @param {string} cls */
-    const addPath = (d, cls) => {
-      const p = document.createElementNS(SVG_NS, "path");
-      p.setAttribute("d", d);
-      p.setAttribute("class", cls);
-      svg.appendChild(p);
-    };
-
-    if (isRow) {
-      const cyI = numCoord(cellI.offsetTop) + numCoord(cellI.offsetHeight) / 2;
-      const cyJ = numCoord(cellJ.offsetTop) + numCoord(cellJ.offsetHeight) / 2;
-      const yTop = Math.min(cyI, cyJ);
-      const yBot = Math.max(cyI, cyJ);
-      const span = yBot - yTop;
-      if (span <= 0) return null;
-      const svgW = 20;
-      const svgH = Math.ceil(span + pad * 2);
-      const y1 = pad;
-      const y2 = pad + span;
-      svg.setAttribute("class", "lass-swap-arc is-swap-arc-row");
-      svg.setAttribute("viewBox", `0 0 ${svgW} ${svgH}`);
-      svg.style.left = "-31px";
-      svg.style.top = `${yTop - pad}px`;
-      svg.style.width = `${svgW}px`;
-      svg.style.height = `${svgH}px`;
-      addPath(`M 16 ${y1.toFixed(2)} C 3 ${y1.toFixed(2)}, 3 ${y2.toFixed(2)}, 16 ${y2.toFixed(2)}`, "lass-swap-arc-spine");
-      const topCls = cyI <= cyJ ? "lass-swap-arc-head is-front" : "lass-swap-arc-head is-back";
-      const botCls = cyI <= cyJ ? "lass-swap-arc-head is-back" : "lass-swap-arc-head is-front";
-      addPath(`M 12.2 ${(y1 - 3.4).toFixed(2)} L 16.4 ${y1.toFixed(2)} L 12.2 ${(y1 + 3.4).toFixed(2)}`, topCls);
-      addPath(`M 12.2 ${(y2 - 3.4).toFixed(2)} L 16.4 ${y2.toFixed(2)} L 12.2 ${(y2 + 3.4).toFixed(2)}`, botCls);
-      return svg;
-    }
-
-    const cxI = numCoord(cellI.offsetLeft) + numCoord(cellI.offsetWidth) / 2;
-    const cxJ = numCoord(cellJ.offsetLeft) + numCoord(cellJ.offsetWidth) / 2;
-    const xLeft = Math.min(cxI, cxJ);
-    const xRight = Math.max(cxI, cxJ);
-    const span = xRight - xLeft;
-    if (span <= 0) return null;
-    const svgW = Math.ceil(span + pad * 2);
-    const svgH = 20;
-    const x1 = pad;
-    const x2 = pad + span;
-    svg.setAttribute("class", "lass-swap-arc is-swap-arc-col");
-    svg.setAttribute("viewBox", `0 0 ${svgW} ${svgH}`);
-    svg.style.left = `${xLeft - pad}px`;
-    svg.style.top = "-27px";
-    svg.style.width = `${svgW}px`;
-    svg.style.height = `${svgH}px`;
-    addPath(`M ${x1.toFixed(2)} 16 C ${x1.toFixed(2)} 3, ${x2.toFixed(2)} 3, ${x2.toFixed(2)} 16`, "lass-swap-arc-spine");
-    const leftCls = cxI <= cxJ ? "lass-swap-arc-head is-front" : "lass-swap-arc-head is-back";
-    const rightCls = cxI <= cxJ ? "lass-swap-arc-head is-back" : "lass-swap-arc-head is-front";
-    addPath(`M ${(x1 - 3.4).toFixed(2)} 12.2 L ${x1.toFixed(2)} 16.4 L ${(x1 + 3.4).toFixed(2)} 12.2`, leftCls);
-    addPath(`M ${(x2 - 3.4).toFixed(2)} 12.2 L ${x2.toFixed(2)} 16.4 L ${(x2 + 3.4).toFixed(2)} 12.2`, rightCls);
-    return svg;
-  }
-
-  /**
    * 520ms Over-Under Index Card FLIP Swap (Blueberry front lane over Wisteria back lane + dimmed untouched
-   * cells + external inline SVG swap connector), followed by zero-snap landing and 160ms resting halo clear.
+   * cells), followed by zero-snap landing and 160ms resting halo clear.
    * Exported as fadeSwap(gridEl, config) for zero API breakage with timelineStage.js.
    * @param {HTMLElement} gridEl
    * @param {{ kind?: "row" | "col", axis?: "row" | "col", indices: number[], nextValues: string[][], shrinkAfterSpin?: boolean, instant?: boolean, minColChars?: number[], onSettled?: () => void }} config
@@ -411,8 +335,6 @@
     let frontHalo = null;
     /** @type {HTMLDivElement | null} */
     let backHalo = null;
-    /** @type {SVGSVGElement | null} */
-    let arcEl = null;
     let done = false;
     let landed = false;
     /** @type {number | null} */
@@ -432,7 +354,6 @@
     const removeTransients = () => {
       if (frontHalo) { frontHalo.remove(); frontHalo = null; }
       if (backHalo) { backHalo.remove(); backHalo = null; }
-      if (arcEl) { arcEl.remove(); arcEl = null; }
       if (gridEl.classList) gridEl.classList.remove("is-swapping");
     };
 
@@ -477,10 +398,6 @@
           backHalo.style.removeProperty("--lass-swap-dy");
         }
         backHalo.classList.add("is-swap-settling");
-      }
-      if (arcEl) {
-        if (arcEl.classList) arcEl.classList.add("is-swap-settling");
-        else arcEl.setAttribute("class", `${arcEl.getAttribute("class") || ""} is-swap-settling`.trim());
       }
 
       if (frontHalo && typeof frontHalo.addEventListener === "function") {
@@ -536,9 +453,6 @@
 
       gridEl.appendChild(backHalo);
       gridEl.appendChild(frontHalo);
-
-      arcEl = buildSwapArc(isRow, cellI, cellJ);
-      if (arcEl) gridEl.appendChild(arcEl);
 
       // Assign Over-Under lane classes to swapped cells and dim untouched cells
       for (let r = 0; r < st.rows; r++) {

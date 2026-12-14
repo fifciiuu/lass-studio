@@ -50,7 +50,8 @@
   min-width: 0;
 }
 
-.lass-topbar.is-home {
+.lass-topbar.is-home,
+.lass-topbar.is-nav-hidden {
   grid-template-columns: auto auto;
   justify-content: space-between;
 }
@@ -113,6 +114,7 @@
 .lass-main {
   overflow-y: auto;
   overflow-x: hidden;
+  scrollbar-gutter: auto;
   min-width: 0;
   min-height: 0;
   position: relative;
@@ -138,23 +140,29 @@
   background-color: var(--lass-accent);
 }
 
-/* Ultra-Minimalist Home View (5-Card Desktop Panorama) */
+/* Minimalist Home View (2-Row x 3-Column Desktop Grid) */
 .lass-home {
+  height: 100%;
   min-height: 100%;
-  display: grid;
-  grid-template-rows: 1fr auto;
-  padding: 32px 24px 20px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 28px 24px 20px;
 }
 
 .lass-home-center {
+  flex: 1 1 auto;
   width: 100%;
-  max-width: 1120px;
+  max-width: 980px;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 26px;
+  gap: 28px;
+  min-height: 0;
 }
 
 .lass-home-title {
@@ -169,40 +177,44 @@
 
 .lass-home-cards {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  justify-content: center;
-  gap: 16px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
   width: 100%;
-  max-width: 1080px;
+  max-width: 940px;
 }
 
-@media (max-width: 1079px) {
-  .lass-home-cards {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    max-width: 680px;
+@media (max-width: 820px) {
+  .lass-home {
+    height: auto;
   }
 
-  .lass-home-cards > .lass-home-card {
-    flex: 0 1 204px;
-  }
-}
-
-@media (max-width: 680px) {
   .lass-home-cards {
-    display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    max-width: 620px;
   }
 }
 
-@media (max-width: 420px) {
+@media (max-width: 520px) {
   .lass-home-cards {
     grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+}
+
+@media (max-height: 580px) {
+  .lass-home {
+    height: auto;
+    padding: 20px 20px 16px;
+  }
+
+  .lass-home-center {
+    gap: 18px;
   }
 }
 
 .lass-home-footer {
+  flex-shrink: 0;
   text-align: center;
   font-size: 0.8125rem;
   color: var(--lass-ink-muted);
@@ -233,6 +245,13 @@
   gap: 12px;
   min-width: 0;
   max-width: 100%;
+}
+
+@media (min-width: 901px) and (min-height: 581px) {
+  .lass-main.is-home-active {
+    overflow: hidden;
+    scrollbar-gutter: auto;
+  }
 }
 
 /* Screenshot-Ready 100dvh Two-Pane Workbench (Desktop) */
@@ -266,7 +285,8 @@
   .lass-matrices-col,
   .lass-gj-col,
   .lass-det-col,
-  .lass-apps-col {
+  .lass-apps-col,
+  .lass-guide-body {
     min-height: 0;
     max-height: 100%;
     overflow-y: auto;
@@ -278,7 +298,8 @@
   .lass-matrices-col::-webkit-scrollbar,
   .lass-gj-col::-webkit-scrollbar,
   .lass-det-col::-webkit-scrollbar,
-  .lass-apps-col::-webkit-scrollbar {
+  .lass-apps-col::-webkit-scrollbar,
+  .lass-guide-body::-webkit-scrollbar {
     width: 6px;
     height: 6px;
   }
@@ -287,7 +308,8 @@
   .lass-matrices-col::-webkit-scrollbar-track,
   .lass-gj-col::-webkit-scrollbar-track,
   .lass-det-col::-webkit-scrollbar-track,
-  .lass-apps-col::-webkit-scrollbar-track {
+  .lass-apps-col::-webkit-scrollbar-track,
+  .lass-guide-body::-webkit-scrollbar-track {
     background: transparent;
   }
 
@@ -295,7 +317,8 @@
   .lass-matrices-col::-webkit-scrollbar-thumb,
   .lass-gj-col::-webkit-scrollbar-thumb,
   .lass-det-col::-webkit-scrollbar-thumb,
-  .lass-apps-col::-webkit-scrollbar-thumb {
+  .lass-apps-col::-webkit-scrollbar-thumb,
+  .lass-guide-body::-webkit-scrollbar-thumb {
     background-color: var(--lass-border-strong);
     border-radius: var(--lass-radius-pill);
     border: 1px solid transparent;
@@ -306,7 +329,8 @@
   .lass-matrices-col::-webkit-scrollbar-thumb:hover,
   .lass-gj-col::-webkit-scrollbar-thumb:hover,
   .lass-det-col::-webkit-scrollbar-thumb:hover,
-  .lass-apps-col::-webkit-scrollbar-thumb:hover {
+  .lass-apps-col::-webkit-scrollbar-thumb:hover,
+  .lass-guide-body::-webkit-scrollbar-thumb:hover {
     background-color: var(--lass-accent);
   }
 
@@ -365,7 +389,8 @@
   .lass-matrices-col,
   .lass-gj-col,
   .lass-det-col,
-  .lass-apps-col {
+  .lass-apps-col,
+  .lass-guide-body {
     overflow: visible;
     max-height: none;
     padding-right: 0;

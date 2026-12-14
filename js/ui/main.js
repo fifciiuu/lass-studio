@@ -14,6 +14,9 @@
     Object.freeze({ id: "applications", label: "Interest Simulator", moduleKey: "tabApplications" })
   ]);
 
+  const GUIDE_VIEW = Object.freeze({ id: "guide", label: "Guide", moduleKey: "tabGuide" });
+  const ALL_VIEWS = Object.freeze([...ENABLED_TABS, GUIDE_VIEW]);
+
   const ENABLED_FEATURES = Object.freeze({
     "vectors.expression": true,
     "vectors.innerProduct": true,
@@ -494,13 +497,13 @@
   /** @param {string} viewId @param {{ silentSfx?: boolean }} [opts] */
   function navigateTo(viewId, opts) {
     if (typeof document === "undefined") return;
-    const target = viewId === "home" || hasTab(viewId) ? viewId : "home";
+    const target = viewId === "home" || viewId === GUIDE_VIEW.id || hasTab(viewId) ? viewId : "home";
     if (hasNavigated && activeView === target) return;
     const LASS = root.LASS || {};
     const shouldPlayNavSfx = hasNavigated && !(opts && opts.silentSfx);
 
     if (activeView !== "home" && activeView !== target) {
-      const prevTab = ENABLED_TABS.find((t) => t.id === activeView);
+      const prevTab = ALL_VIEWS.find((t) => t.id === activeView);
       const prevMod = prevTab ? LASS[prevTab.moduleKey] : null;
       if (prevMod && typeof prevMod.onTabDeactivate === "function") prevMod.onTabDeactivate();
       if (LASS.matrixMotion && typeof LASS.matrixMotion.cancel === "function") LASS.matrixMotion.cancel();
@@ -508,35 +511,43 @@
     }
 
     const isHome = target === "home";
+    const isGuide = target === GUIDE_VIEW.id;
+    const hideTopNav = isHome || isGuide;
     const topbar = document.querySelector(".lass-topbar");
     const topNav = document.getElementById("lass-topbar-nav");
     const mainEl = document.getElementById("lass-main");
-    if (topbar) topbar.classList.toggle("is-home", isHome);
-    if (topNav) topNav.hidden = isHome;
-    if (mainEl) mainEl.classList.toggle("is-workspace-active", !isHome);
-
     const homeView = document.getElementById("lass-view-home");
-    if (homeView) {
-      homeView.hidden = !isHome;
-      if (isHome) {
-        homeView.classList.remove("lass-enter");
-        void homeView.offsetWidth;
-        homeView.classList.add("lass-enter");
-      }
+    const homeBtn = document.getElementById("lass-home-btn");
+
+    // Flip layout classes, topbar state, and all [hidden] attributes synchronously before GPU enter animation
+    if (topbar) {
+      topbar.classList.toggle("is-home", isHome);
+      topbar.classList.toggle("is-nav-hidden", hideTopNav);
+    }
+    if (topNav) topNav.hidden = hideTopNav;
+    if (mainEl) {
+      mainEl.classList.toggle("is-home-active", isHome);
+      mainEl.classList.toggle("is-workspace-active", !isHome);
+      if (typeof mainEl.scrollTop === "number") mainEl.scrollTop = 0;
     }
 
-    for (const tab of ENABLED_TABS) {
-      const section = document.getElementById(`lass-view-${tab.id}`);
-      const isTarget = tab.id === target;
+    /** @type {HTMLElement | null} */
+    let targetEl = null;
+    if (homeView) {
+      homeView.hidden = !isHome;
+      homeView.classList.remove("lass-enter");
+      if (isHome) targetEl = homeView;
+    }
+
+    for (const view of ALL_VIEWS) {
+      const section = document.getElementById(`lass-view-${view.id}`);
+      const isTarget = view.id === target;
       if (section) {
         section.hidden = !isTarget;
-        if (isTarget) {
-          section.classList.remove("lass-enter");
-          void section.offsetWidth;
-          section.classList.add("lass-enter");
-        }
+        section.classList.remove("lass-enter");
+        if (isTarget) targetEl = section;
       }
-      const btn = topbarButtons[tab.id];
+      const btn = topbarButtons[view.id];
       if (btn) {
         btn.classList.toggle("is-active", isTarget);
         if (isTarget) btn.setAttribute("aria-current", "page");
@@ -544,12 +555,16 @@
       }
     }
 
-    const homeBtn = document.getElementById("lass-home-btn");
     if (homeBtn) {
       homeBtn.hidden = isHome;
       homeBtn.classList.toggle("is-active", isHome);
       if (isHome) homeBtn.setAttribute("aria-current", "page");
       else homeBtn.removeAttribute("aria-current");
+    }
+
+    if (targetEl) {
+      void targetEl.offsetWidth;
+      targetEl.classList.add("lass-enter");
     }
 
     activeView = target;
@@ -558,7 +573,7 @@
     if (shouldPlayNavSfx) sfxApi.tab();
 
     if (!isHome) {
-      const nextTab = ENABLED_TABS.find((t) => t.id === target);
+      const nextTab = ALL_VIEWS.find((t) => t.id === target);
       const nextMod = nextTab ? LASS[nextTab.moduleKey] : null;
       if (nextMod && typeof nextMod.onTabActivate === "function") nextMod.onTabActivate();
     }
@@ -613,6 +628,14 @@
       add("circle", { class: "lass-emblem-app-dot-1", cx: "15.5", cy: "25.4", r: "2", fill: "var(--lass-accent-deep)", stroke: "var(--lass-card)", "stroke-width": "1.1" });
       add("circle", { class: "lass-emblem-app-dot-2", cx: "22.5", cy: "20.1", r: "2.3", fill: "var(--lass-card)", stroke: "var(--lass-wisteria)", "stroke-width": "1.7" });
       add("circle", { class: "lass-emblem-app-dot-3", cx: "29", cy: "10.5", r: "2.3", fill: "var(--lass-accent-deep)", stroke: "var(--lass-card)", "stroke-width": "1.2" });
+    } else if (tabId === "guide") {
+      add("path", { class: "lass-emblem-guide-page-l", d: "M6.8 11.2C11.2 10.1 15.6 10.9 19 13.4V28.4C15.6 26.2 11.2 25.6 6.8 26.5V11.2Z", fill: "var(--lass-accent-wash)", stroke: "var(--lass-ink)", "stroke-width": "1.8", "stroke-linejoin": "round" });
+      add("path", { class: "lass-emblem-guide-page-r", d: "M31.2 11.2C26.8 10.1 22.4 10.9 19 13.4V28.4C22.4 26.2 26.8 25.6 31.2 26.5V11.2Z", fill: "var(--lass-card)", stroke: "var(--lass-ink)", "stroke-width": "1.8", "stroke-linejoin": "round" });
+      add("path", { d: "M10 15.8H15.6M10 19.3H15.2M10 22.8H14.2", stroke: "var(--lass-accent-deep)", "stroke-width": "1.55", "stroke-linecap": "round" });
+      add("path", { class: "lass-emblem-guide-ribbon", d: "M23.2 11.5V17.4L25.2 15.8L27.2 17.4V10.9", fill: "var(--lass-matcha-wash)", stroke: "var(--lass-matcha)", "stroke-width": "1.45", "stroke-linecap": "round", "stroke-linejoin": "round" });
+      add("circle", { cx: "25.2", cy: "21.8", r: "3.9", fill: "var(--lass-bg)", stroke: "var(--lass-accent)", "stroke-width": "1.45" });
+      add("path", { class: "lass-emblem-guide-compass", d: "M25.2 18.9L26.5 21.8L25.2 24.7L23.9 21.8Z", fill: "var(--lass-accent-deep)" });
+      add("circle", { cx: "25.2", cy: "21.8", r: "0.95", fill: "var(--lass-card)" });
     } else {
       add("rect", { class: "lass-emblem-cell-a", x: "11.5", y: "10", width: "6.5", height: "6.5", rx: "2", fill: "var(--lass-accent-wash)", stroke: "var(--lass-accent)", "stroke-width": "1.4" });
       add("rect", { x: "20", y: "10", width: "6.5", height: "6.5", rx: "2", fill: "var(--lass-bg)", stroke: "var(--lass-border-strong)", "stroke-width": "1.4" });
@@ -645,22 +668,25 @@
         topbarButtons[tab.id] = navBtn;
         topNav.appendChild(navBtn);
       }
+    }
+
+    for (const view of ALL_VIEWS) {
       if (homeCards) {
         const cardBtn = document.createElement("button");
         cardBtn.type = "button";
         cardBtn.className = "lass-home-card";
-        cardBtn.dataset.tab = tab.id;
+        cardBtn.dataset.tab = view.id;
         cardBtn.dataset.sfx = "custom";
         const lbl = document.createElement("span");
         lbl.className = "lass-home-card-label";
-        lbl.textContent = tab.label;
-        cardBtn.append(createHomeEmblem(tab.id), lbl);
-        cardBtn.addEventListener("click", () => navigateTo(tab.id));
+        lbl.textContent = view.label;
+        cardBtn.append(createHomeEmblem(view.id), lbl);
+        cardBtn.addEventListener("click", () => navigateTo(view.id));
         homeCards.appendChild(cardBtn);
       }
-      const section = document.getElementById(`lass-view-${tab.id}`);
-      if (section) section.setAttribute("aria-label", `${tab.label} Workspace`);
-      const mod = LASS[tab.moduleKey];
+      const section = document.getElementById(`lass-view-${view.id}`);
+      if (section) section.setAttribute("aria-label", view.id === GUIDE_VIEW.id ? view.label : `${view.label} Workspace`);
+      const mod = LASS[view.moduleKey];
       if (section && mod && typeof mod.init === "function") {
         mod.init(section);
       }
@@ -703,7 +729,7 @@
         return;
       }
       if (activeView !== "home") {
-        const tab = ENABLED_TABS.find((t) => t.id === activeView);
+        const tab = ALL_VIEWS.find((t) => t.id === activeView);
         const mod = tab ? LASS[tab.moduleKey] : null;
         if (mod && typeof mod.onEscape === "function") mod.onEscape();
       }
@@ -716,7 +742,7 @@
 
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden || activeView === "home") return;
-      const tab = ENABLED_TABS.find((t) => t.id === activeView);
+      const tab = ALL_VIEWS.find((t) => t.id === activeView);
       const mod = tab ? LASS[tab.moduleKey] : null;
       if (mod && typeof mod.onTabDeactivate === "function") mod.onTabDeactivate();
       if (LASS.matrixMotion && typeof LASS.matrixMotion.cancel === "function") LASS.matrixMotion.cancel();

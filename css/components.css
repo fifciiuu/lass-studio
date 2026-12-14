@@ -8,11 +8,12 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 16px;
+  min-height: 158px;
   background: linear-gradient(180deg, var(--lass-card) 0%, var(--lass-card-sheen) 100%);
   border: 1px solid var(--lass-border-strong);
   border-radius: var(--lass-radius-lg);
-  padding: 24px 20px 20px;
+  padding: 30px 24px 26px;
   font-family: var(--lass-font-sans);
   font-size: 1rem;
   font-weight: 700;
@@ -38,13 +39,38 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 54px;
-  height: 54px;
+  width: 64px;
+  height: 64px;
   border-radius: var(--lass-radius-md);
   background: linear-gradient(180deg, var(--lass-bg) 0%, var(--lass-paper-well) 100%);
   border: 1px solid var(--lass-border);
   box-shadow: inset 0 1px 2px rgba(50, 43, 40, 0.05), 0 1px 0 var(--lass-sheen-top);
   transition: transform 180ms var(--lass-ease), background-color 180ms var(--lass-ease), border-color 180ms var(--lass-ease);
+}
+
+.lass-home-emblem svg {
+  width: 44px;
+  height: 44px;
+  display: block;
+}
+
+@media (max-height: 700px) {
+  .lass-home-card {
+    min-height: 132px;
+    padding: 22px 18px 20px;
+    gap: 12px;
+    font-size: 1rem;
+  }
+
+  .lass-home-emblem {
+    width: 54px;
+    height: 54px;
+  }
+
+  .lass-home-emblem svg {
+    width: 38px;
+    height: 38px;
+  }
 }
 
 .lass-home-card-label {
@@ -175,6 +201,42 @@
   }
 }
 
+@keyframes lassEmblemGuidePageL {
+  0%, 100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-2.4px) rotate(-4deg);
+  }
+}
+
+@keyframes lassEmblemGuidePageR {
+  0%, 100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-2.4px) rotate(4deg);
+  }
+}
+
+@keyframes lassEmblemGuideRibbon {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(2.6px);
+  }
+}
+
+@keyframes lassEmblemGuideCompass {
+  0%, 100% {
+    transform: rotate(0deg) scale(1);
+  }
+  50% {
+    transform: rotate(32deg) scale(1.24);
+  }
+}
+
 .lass-home-card:hover .lass-emblem-vec-u,
 .lass-home-card:focus-visible .lass-emblem-vec-u {
   animation: lassEmblemVecBreath 1.35s ease-in-out infinite;
@@ -250,6 +312,26 @@
   animation: lassEmblemAppDot 1.4s ease-in-out 380ms infinite;
 }
 
+.lass-home-card:hover .lass-emblem-guide-page-l,
+.lass-home-card:focus-visible .lass-emblem-guide-page-l {
+  animation: lassEmblemGuidePageL 1.45s ease-in-out infinite;
+}
+
+.lass-home-card:hover .lass-emblem-guide-page-r,
+.lass-home-card:focus-visible .lass-emblem-guide-page-r {
+  animation: lassEmblemGuidePageR 1.45s ease-in-out infinite;
+}
+
+.lass-home-card:hover .lass-emblem-guide-ribbon,
+.lass-home-card:focus-visible .lass-emblem-guide-ribbon {
+  animation: lassEmblemGuideRibbon 1.45s ease-in-out infinite;
+}
+
+.lass-home-card:hover .lass-emblem-guide-compass,
+.lass-home-card:focus-visible .lass-emblem-guide-compass {
+  animation: lassEmblemGuideCompass 1.35s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .lass-home-card:hover .lass-emblem-vec-u,
   .lass-home-card:focus-visible .lass-emblem-vec-u,
@@ -280,7 +362,15 @@
   .lass-home-card:hover .lass-emblem-app-dot-2,
   .lass-home-card:focus-visible .lass-emblem-app-dot-2,
   .lass-home-card:hover .lass-emblem-app-dot-3,
-  .lass-home-card:focus-visible .lass-emblem-app-dot-3 {
+  .lass-home-card:focus-visible .lass-emblem-app-dot-3,
+  .lass-home-card:hover .lass-emblem-guide-page-l,
+  .lass-home-card:focus-visible .lass-emblem-guide-page-l,
+  .lass-home-card:hover .lass-emblem-guide-page-r,
+  .lass-home-card:focus-visible .lass-emblem-guide-page-r,
+  .lass-home-card:hover .lass-emblem-guide-ribbon,
+  .lass-home-card:focus-visible .lass-emblem-guide-ribbon,
+  .lass-home-card:hover .lass-emblem-guide-compass,
+  .lass-home-card:focus-visible .lass-emblem-guide-compass {
     animation: none !important;
   }
 }
@@ -2026,53 +2116,6 @@
   }
 }
 
-/* External Inline SVG Swap Connector Arrow (.lass-swap-arc) */
-.lass-swap-arc {
-  position: absolute;
-  z-index: 6;
-  pointer-events: none;
-  overflow: visible;
-  opacity: 0;
-  will-change: opacity;
-  animation: lassSwapArcIn 160ms var(--lass-ease) forwards;
-}
-
-.lass-swap-arc.is-swap-settling {
-  animation: lassSwapHaloFade 160ms var(--lass-ease) forwards;
-}
-
-.lass-swap-arc-spine {
-  stroke: var(--lass-accent);
-  stroke-width: 1.75;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  fill: none;
-}
-
-.lass-swap-arc-head {
-  stroke-width: 1.85;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  fill: none;
-}
-
-.lass-swap-arc-head.is-front {
-  stroke: var(--lass-accent-deep);
-}
-
-.lass-swap-arc-head.is-back {
-  stroke: var(--lass-wisteria);
-}
-
-@keyframes lassSwapArcIn {
-  0% {
-    opacity: 0;
-  }
-  100% {
-    opacity: 1;
-  }
-}
-
 /* Zero-Blink Matrix Resize: Pop-In Strictly on Newly Mounted Cells (.is-entering) */
 .lass-cell.is-entering {
   will-change: transform, opacity;
@@ -2159,7 +2202,6 @@
   .lass-cell .odometer-drum,
   .lass-odometer-track,
   .lass-swap-halo,
-  .lass-swap-arc,
   .lass-cell.is-clearing::before {
     animation: none !important;
     opacity: 0 !important;
@@ -2660,7 +2702,7 @@
   align-items: center;
   justify-content: center;
   min-height: 140px;
-  padding: 12px 8px 10px;
+  padding: 28px 14px 16px;
   overflow: visible;
   border-radius: var(--lass-radius-md);
   border: 1px solid var(--lass-border);
@@ -2672,7 +2714,6 @@
 }
 
 .lass-stage-viewport .lass-matrix-display {
-  gap: 22px;
   overflow: visible;
 }
 
@@ -2771,7 +2812,7 @@
   justify-content: center;
   justify-content: safe center;
   width: 100%;
-  padding: 28px 36px 12px;
+  padding: 4px 6px;
 }
 
 .lass-stage-note {
@@ -4728,7 +4769,200 @@
   .lass-override-remove:hover svg,
   .lass-toast-close:hover svg,
   .lass-override-jump:hover,
-  .lass-det-diag-row:hover {
+  .lass-det-diag-row:hover,
+  .lass-guide-jump-btn:hover,
+  .lass-guide-jump-btn:hover .lass-guide-jump-arrow,
+  .lass-guide-jump-btn:focus-visible .lass-guide-jump-arrow {
     transform: none !important;
+  }
+}
+
+/* Home-Only Guide Workspace (Overview & Controls, Workspace Walkthrough, Group 4 & Credits) */
+.lass-guide-body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding-bottom: 6px;
+}
+
+.lass-guide-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  max-width: 1060px;
+  margin: 0 auto;
+  min-width: 0;
+}
+
+.lass-guide-copy {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.56;
+  color: var(--lass-ink-secondary);
+  max-width: 74ch;
+}
+
+.lass-guide-about-card .lass-guide-copy {
+  color: var(--lass-ink);
+  max-width: 82ch;
+}
+
+.lass-guide-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  min-width: 0;
+}
+
+.lass-guide-feature-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.lass-guide-ws-selector {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.lass-guide-ws-bar {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+
+.lass-guide-detail-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.lass-guide-detail-content {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.lass-guide-detail-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lass-guide-subheading {
+  margin: 0;
+  font-size: 0.84rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--lass-ink);
+}
+
+.lass-guide-list {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lass-guide-list-item {
+  font-size: 0.9rem;
+  line-height: 1.52;
+  color: var(--lass-ink-secondary);
+  max-width: 76ch;
+}
+
+.lass-guide-list-item::marker {
+  color: var(--lass-accent-deep);
+}
+
+.lass-guide-detail-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding-top: 12px;
+  border-top: 1px dashed var(--lass-border-strong);
+}
+
+.lass-guide-jump-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 16px;
+}
+
+.lass-guide-jump-arrow {
+  display: block;
+  flex-shrink: 0;
+  transition: transform 180ms var(--lass-ease);
+}
+
+.lass-guide-jump-btn:hover:not(:disabled) .lass-guide-jump-arrow,
+.lass-guide-jump-btn:focus-visible .lass-guide-jump-arrow {
+  transform: translateX(3px);
+}
+
+.lass-guide-credits-heading {
+  margin: 4px 0 2px;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--lass-ink);
+  text-align: center;
+}
+
+.lass-guide-credits-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  min-width: 0;
+}
+
+.lass-guide-member-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px 20px;
+}
+
+.lass-guide-member-name {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--lass-ink);
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--lass-border-strong);
+}
+
+.lass-guide-member-contrib {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--lass-ink-secondary);
+}
+
+@media (max-width: 820px) {
+  .lass-guide-overview-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lass-guide-credits-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .lass-guide-credits-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lass-guide-jump-arrow {
+    transition: none !important;
   }
 }
