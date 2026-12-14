@@ -1221,11 +1221,6 @@
   background-color: var(--lass-bg);
   box-shadow: var(--lass-shadow-inset);
   overflow: hidden;
-  transition: height 200ms var(--lass-ease);
-}
-
-.lass-canvas-frame.is-non-2d {
-  height: 132px;
 }
 
 .lass-canvas {
@@ -1249,12 +1244,25 @@
   z-index: var(--z-base);
 }
 
+.lass-canvas-watermark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  color: var(--lass-ink-muted);
+  opacity: 0.16;
+  pointer-events: none;
+  z-index: 0;
+}
+
 .lass-canvas-notice[hidden],
 .lass-canvas-notice.lass-is-hidden {
   display: none !important;
 }
 
 .lass-canvas-notice-copy {
+  position: relative;
+  z-index: 1;
   display: inline;
   line-height: 1.45;
 }
@@ -1709,13 +1717,130 @@
   }
 }
 
+/* GPU Keyframe Text Fade Synced to 400ms Swap Halo (160ms out -> swap -> 240ms in) */
+.lass-swap-text-out {
+  will-change: opacity;
+  animation: lassSwapTextOut 160ms ease-out forwards;
+}
+
+.lass-swap-text-in {
+  will-change: opacity;
+  animation: lassSwapTextIn 240ms var(--lass-ease) forwards;
+}
+
+@keyframes lassSwapTextOut {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes lassSwapTextIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+/* Zero-Blink Matrix Resize: Pop-In Strictly on Newly Mounted Cells (.is-entering) */
+.lass-cell.is-entering {
+  will-change: transform, opacity;
+  animation: lassCellPopIn 180ms var(--lass-ease) both;
+}
+
+@keyframes lassCellPopIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Diagonal Wave Clear (25ms * (r + c) stagger + warm-oat paper wipe flash) */
+.lass-cell.is-clearing {
+  will-change: transform;
+  animation: lassWaveClearDip 260ms var(--lass-ease) var(--lass-clear-delay, 0ms) both;
+}
+
+.lass-cell.is-clearing::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(135deg, var(--lass-stale-wash) 0%, var(--lass-honey-glow) 100%);
+  opacity: 0;
+  will-change: opacity;
+  animation: lassWaveClearWash 280ms ease-out var(--lass-clear-delay, 0ms) both;
+}
+
+.lass-cell-input.is-clearing {
+  will-change: transform, background-color;
+  animation: lassWaveClearInput 260ms var(--lass-ease) var(--lass-clear-delay, 0ms) both;
+}
+
+@keyframes lassWaveClearDip {
+  0% {
+    transform: scale(1);
+  }
+  42% {
+    transform: scale(0.93);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes lassWaveClearWash {
+  0% {
+    opacity: 0;
+  }
+  35% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes lassWaveClearInput {
+  0% {
+    transform: scale(1);
+  }
+  42% {
+    transform: scale(0.95);
+    background-color: var(--lass-stale-wash);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .lass-cell.is-spinning::before,
   .lass-cell .odometer-drum,
   .lass-odometer-track,
-  .lass-swap-halo {
+  .lass-swap-halo,
+  .lass-cell.is-clearing::before {
     animation: none !important;
     opacity: 0 !important;
+  }
+
+  .lass-swap-text-out,
+  .lass-swap-text-in,
+  .lass-cell.is-entering,
+  .lass-cell.is-clearing,
+  .lass-cell-input.is-clearing {
+    animation: none !important;
+    transform: none !important;
   }
 
   .lass-matrix-grid .lass-cell {
@@ -2155,18 +2280,80 @@
 }
 
 .lass-stage-viewport {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   min-height: 156px;
-  padding: 16px 12px;
+  padding: 20px 12px 16px;
   border-radius: var(--lass-radius-md);
   border: 1px solid var(--lass-border);
   background-color: var(--lass-bg);
   box-shadow: var(--lass-shadow-inset);
   min-width: 0;
   max-width: 100%;
-  transition: opacity 180ms var(--lass-ease);
+  transition: opacity 180ms var(--lass-ease), border-color 220ms var(--lass-ease), background-color 220ms var(--lass-ease);
+}
+
+.lass-stage-viewport::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 1px solid var(--lass-honey-border);
+  background: radial-gradient(ellipse at 50% 0%, var(--lass-honey-glow) 0%, transparent 72%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 240ms var(--lass-ease);
+}
+
+.lass-stage-viewport.is-complete {
+  border-color: var(--lass-honey-border);
+  background-color: var(--lass-honey-wash);
+}
+
+.lass-stage-viewport.is-complete::after {
+  opacity: 1;
+}
+
+.lass-stage-viewport.is-contradiction {
+  border-color: rgba(217, 107, 112, 0.52);
+}
+
+.lass-stage-bracket.lass-bracket-complete::before,
+.lass-stage-bracket.lass-bracket-complete::after {
+  border-color: var(--lass-honey);
+}
+
+.lass-det-bracket.lass-bracket-complete::before,
+.lass-det-bracket.lass-bracket-complete::after {
+  background-color: var(--lass-honey);
+}
+
+.lass-stage-complete-stamp {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: var(--lass-radius-pill);
+  border: 1px solid var(--lass-honey-border);
+  background-color: var(--lass-card);
+  color: var(--lass-honey-ink);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  box-shadow: var(--lass-shadow-pill-active);
+  animation: lassFadeSlideIn 180ms var(--lass-ease) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lass-stage-complete-stamp {
+    animation: none;
+  }
 }
 
 .lass-stage-matrix-scroll {
@@ -2241,6 +2428,12 @@
   border-color: var(--lass-accent-deep);
   background: linear-gradient(180deg, var(--lass-sky-keycap) 0%, var(--lass-accent-deep) 100%);
   color: var(--lass-on-accent);
+}
+
+.lass-transport-play.is-replay {
+  border-color: var(--lass-accent);
+  background: linear-gradient(180deg, var(--lass-honey-wash) 0%, var(--lass-accent-wash) 100%);
+  color: var(--lass-accent-ink);
 }
 
 .lass-transport-btn:hover:not(:disabled) {
@@ -3370,10 +3563,21 @@
   align-items: center;
   justify-content: flex-end;
   gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .lass-apps-dec-val {
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.lass-apps-dec-val.is-num-compact {
+  font-size: 0.875rem;
+}
+
+.lass-apps-dec-val.is-num-ultra {
+  font-size: 0.75rem;
 }
 
 .lass-apps-exact-chip {
@@ -3547,6 +3751,8 @@
   align-items: center;
   justify-content: flex-end;
   gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-family: var(--lass-font-mono);
   font-variant-numeric: tabular-nums;
   font-size: 0.8125rem;
@@ -3635,5 +3841,182 @@
 .lass-popover-reset {
   flex: 0 0 auto;
   padding: 5px 9px;
-  font-size: 0.78rem;
+  font-size: 0.75rem;
+}
+
+/* Applications Clickable Custom-Years Badge & Unclipped Singleton Popover */
+.lass-card.lass-apps-graph-card {
+  position: relative;
+  overflow: visible;
+}
+
+.lass-custom-years-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--lass-font-sans);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.25;
+  padding: 3px 9px;
+  border-radius: var(--lass-radius-pill);
+  transition: background-color 160ms var(--lass-ease), border-color 160ms var(--lass-ease), transform 140ms var(--lass-ease);
+}
+
+.lass-custom-years-btn:hover {
+  border-color: var(--lass-wisteria);
+  transform: translateY(-1px);
+}
+
+.lass-custom-years-btn:focus-visible {
+  outline: 2px solid var(--lass-wisteria);
+  outline-offset: 2px;
+}
+
+.lass-custom-years-chevron {
+  flex-shrink: 0;
+  transition: transform 160ms var(--lass-ease);
+}
+
+.lass-custom-years-btn[aria-expanded="true"] .lass-custom-years-chevron {
+  transform: rotate(180deg);
+}
+
+.lass-overrides-popover {
+  position: absolute;
+  top: 44px;
+  right: 12px;
+  width: 256px;
+  max-width: calc(100% - 24px);
+  max-height: 224px;
+  overflow-y: auto;
+  z-index: var(--z-overlay);
+  padding: 10px 11px;
+  border-radius: var(--lass-radius-md);
+  border: 1px solid var(--lass-border-strong);
+  background: linear-gradient(180deg, var(--lass-card) 0%, var(--lass-card-sheen) 100%);
+  box-shadow: var(--lass-shadow-float);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-4px) scale(0.98);
+  transition: opacity 160ms var(--lass-ease), transform 160ms var(--lass-ease), visibility 0ms linear 160ms;
+}
+
+.lass-overrides-popover.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+  transition: opacity 160ms var(--lass-ease), transform 160ms var(--lass-ease), visibility 0ms linear 0ms;
+}
+
+.lass-overrides-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.lass-override-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.lass-override-jump {
+  appearance: none;
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--lass-radius-sm);
+  border: 1px solid var(--lass-border);
+  background-color: var(--lass-bg);
+  color: var(--lass-ink);
+  text-align: left;
+  transition: background-color 150ms var(--lass-ease), border-color 150ms var(--lass-ease);
+}
+
+.lass-override-jump:hover {
+  border-color: var(--lass-wisteria);
+  background-color: var(--lass-wisteria-wash);
+}
+
+.lass-override-jump:focus-visible {
+  outline: 2px solid var(--lass-wisteria);
+  outline-offset: 1px;
+}
+
+.lass-override-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.lass-override-main {
+  font-family: var(--lass-font-sans);
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--lass-wisteria-ink);
+}
+
+.lass-override-base {
+  font-family: var(--lass-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.75rem;
+  color: var(--lass-ink-muted);
+}
+
+.lass-override-amt {
+  font-family: var(--lass-font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--lass-ink);
+  white-space: nowrap;
+}
+
+.lass-override-remove {
+  appearance: none;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--lass-radius-sm);
+  border: 1px solid var(--lass-border);
+  background-color: var(--lass-card);
+  color: var(--lass-ink-secondary);
+  transition: background-color 150ms var(--lass-ease), border-color 150ms var(--lass-ease), color 150ms var(--lass-ease);
+}
+
+.lass-override-remove:hover {
+  border-color: rgba(217, 107, 112, 0.55);
+  background-color: var(--lass-coral-wash);
+  color: var(--lass-coral-ink);
+}
+
+.lass-override-remove:focus-visible {
+  outline: 2px solid var(--lass-accent);
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lass-overrides-popover,
+  .lass-overrides-popover.is-open,
+  .lass-custom-years-btn,
+  .lass-custom-years-chevron {
+    transition: none !important;
+    transform: none !important;
+  }
 }

@@ -5,7 +5,49 @@
  */
 (function (root) {
   "use strict";
-  const PALETTE = ["#2F6FD6", "#569E74", "#B06D28", "#5F554F", "#4E9AF1"], LABEL_INKS = ["#1F56B0", "#255E3D", "#7D4914", "#322B28", "#1F56B0"], SUB_DIGITS = "\u2081\u2082\u2083\u2084\u2085", SVG_NS = "http://www.w3.org/2000/svg";
+  const SUB_DIGITS = "\u2081\u2082\u2083\u2084\u2085", SVG_NS = "http://www.w3.org/2000/svg";
+
+  /** Read live theme vector stroke and label colors from CSS tokens. */
+  function readVectorColors() {
+    const fallback = {
+      accentDeep: "#2F6FD6", accentInk: "#1F56B0", accent: "#4E9AF1",
+      matcha: "#569E74", matchaInk: "#255E3D",
+      wisteria: "#7667C9", wisteriaInk: "#4A3A96",
+      ochre: "#B06D28", amberInk: "#7D4914",
+      inkSecondary: "#5F554F", vecB: "#322B28"
+    };
+    if (typeof document === "undefined" || typeof getComputedStyle !== "function" || !document.documentElement) return fallback;
+    const cs = getComputedStyle(document.documentElement);
+    const tok = (k, fb) => { const v = cs.getPropertyValue(k); return v && v.trim() ? v.trim() : fb; };
+    const isDark = Boolean(document.documentElement.dataset && document.documentElement.dataset.theme === "dark");
+    return {
+      accentDeep: isDark ? tok("--lass-accent", "#6EB0FF") : tok("--lass-accent-deep", fallback.accentDeep),
+      accentInk: tok("--lass-accent-ink", fallback.accentInk),
+      accent: tok("--lass-accent", fallback.accent),
+      matcha: tok("--lass-matcha", fallback.matcha),
+      matchaInk: tok("--lass-matcha-ink", fallback.matchaInk),
+      wisteria: tok("--lass-wisteria", fallback.wisteria),
+      wisteriaInk: tok("--lass-wisteria-ink", fallback.wisteriaInk),
+      ochre: tok("--lass-ochre", fallback.ochre),
+      amberInk: tok("--lass-amber-ink", fallback.amberInk),
+      inkSecondary: tok("--lass-ink-secondary", fallback.inkSecondary),
+      vecB: tok("--lass-canvas-vec-b", tok("--lass-ink", fallback.vecB))
+    };
+  }
+
+  /** Build faint decorative coordinate-axis SVG watermark for non-R^2 Cartesian Plane fallback. */
+  function createAxisWatermark() {
+    const svg = attr(document.createElementNS(SVG_NS, "svg"), [
+      ["class", "lass-canvas-watermark"], ["width", "168"], ["height", "124"],
+      ["viewBox", "0 0 168 124"], ["fill", "none"], ["aria-hidden", "true"]
+    ]);
+    const add = (tag, pairs) => svg.appendChild(attr(document.createElementNS(SVG_NS, tag), pairs));
+    add("path", [["d", "M18 62H150M84 12V112"], ["stroke", "currentColor"], ["stroke-width", "1.5"], ["stroke-linecap", "round"]]);
+    add("path", [["d", "M144 57L150 62L144 67M79 18L84 12L89 18"], ["stroke", "currentColor"], ["stroke-width", "1.5"], ["stroke-linecap", "round"], ["stroke-linejoin", "round"]]);
+    add("path", [["d", "M42 58V66M63 58V66M105 58V66M126 58V66M80 34H88M80 48H88M80 76H88M80 90H88"], ["stroke", "currentColor"], ["stroke-width", "1.2"], ["stroke-linecap", "round"]]);
+    add("path", [["d", "M84 62L122 30"], ["stroke", "currentColor"], ["stroke-width", "1.6"], ["stroke-dasharray", "3 3"], ["stroke-linecap", "round"]]);
+    return svg;
+  }
   /** @param {string} tag @param {string} [cls] @param {string} [text] */
   function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }
   const appendSub = (p, b, s) => p.append(document.createTextNode(b), el("sub", "", String(s)));
@@ -85,14 +127,14 @@
     if (hasUnit) visualToggles.push(["unitCircle", "Unit Circle"]);
     for (const [key, lblText] of visualToggles) {
       const lbl = el("label", "lass-check-label"), cb = /** @type {HTMLInputElement} */ (el("input"));
-      cb.type = "checkbox"; cb.checked = state.visuals[key]; cb.addEventListener("change", () => { state.visuals[key] = cb.checked; renderCanvas(false); });
+      cb.type = "checkbox"; cb.checked = state.visuals[key]; cb.addEventListener("change", () => { state.visuals[key] = cb.checked; renderCanvas(true); });
       lbl.append(cb, document.createTextNode(lblText)); visualsBar.appendChild(lbl);
     }
-    canvasHeader.append(el("h2", "lass-card-heading", "Visuals"), visualsBar);
-    const canvasFrame = el("div", "lass-canvas-frame"), canvasEl = /** @type {HTMLCanvasElement} */ (attr(el("canvas", "lass-canvas"), [["role", "img"], ["aria-label", "2D vector coordinate plot"]]));
+    canvasHeader.append(el("h2", "lass-card-heading", "Cartesian Plane"), visualsBar);
+    const canvasFrame = el("div", "lass-canvas-frame"), canvasEl = /** @type {HTMLCanvasElement} */ (attr(el("canvas", "lass-canvas"), [["role", "img"], ["aria-label", "2D Cartesian plane vector plot"]]));
     const noticeEl = el("div", "lass-canvas-notice"), noticeCopy = el("span", "lass-canvas-notice-copy");
-    noticeCopy.appendChild(document.createTextNode("2D preview available for ")); appendSup(noticeCopy, "\u211D", "2"); noticeCopy.appendChild(document.createTextNode(" vectors"));
-    noticeEl.appendChild(noticeCopy); setHidden(noticeEl, true); canvasFrame.append(canvasEl, noticeEl);
+    noticeCopy.appendChild(document.createTextNode("2D Cartesian Plane available for ")); appendSup(noticeCopy, "\u211D", "2"); noticeCopy.appendChild(document.createTextNode(" vectors"));
+    noticeEl.append(createAxisWatermark(), noticeCopy); setHidden(noticeEl, true); canvasFrame.append(canvasEl, noticeEl);
     const legendEl = el("div", "lass-legend"); canvasCard.append(canvasHeader, canvasFrame, legendEl); rightCol.appendChild(canvasCard);
     grid.append(leftCol, rightCol); container.append(head, grid);
     const viewport = canvas2d.createViewport(canvasFrame, canvasEl);
@@ -161,7 +203,7 @@
       }
       if (state.mode !== "expr") editorsArea.append(row, el("div", "lass-input-hint", "Integers, decimals, or fractions \u00B7 Enter to Solve"));
       const is2D = isCurrent2D();
-      setHidden(visualsBar, !is2D); setHidden(noticeEl, is2D); canvasFrame.classList.toggle("is-non-2d", !is2D);
+      setHidden(visualsBar, !is2D); setHidden(noticeEl, is2D);
     }
 
     function solveCurrent(animate, pulseDock) {
@@ -283,35 +325,38 @@
 
     function renderCanvas(animate) {
       const st = activeState(), is2D = isCurrent2D();
-      setHidden(visualsBar, !is2D); setHidden(noticeEl, is2D); canvasFrame.classList.toggle("is-non-2d", !is2D); legendEl.replaceChildren();
+      setHidden(visualsBar, !is2D); setHidden(noticeEl, is2D); legendEl.replaceChildren();
       if (!st.solved || !is2D || (state.mode !== "expr" && st.solved.dim !== 2)) {
-        canvasEl.setAttribute("aria-label", "2D preview available only for two-dimensional vectors");
+        canvasEl.setAttribute("aria-label", "2D Cartesian Plane available only for two-dimensional vectors");
         viewport.setScene({ dim: is2D ? 2 : st.dim, aspectLock: true, vectors: [] }, { animate: false }); return;
       }
+      const c = readVectorColors();
+      const palette = [c.accentDeep, c.matcha, c.ochre, c.inkSecondary, c.accent];
+      const labelInks = [c.accentInk, c.matchaInk, c.amberInk, c.vecB, c.accentInk];
       const vecs = [], headToTail = [];
       let parallelogram = null, angleArc = null;
       if (state.mode === "ops") {
         const s = state.ops.solved, ux = s.u[0].toNumber(), uy = s.u[1].toNumber(), vx = s.v[0].toNumber(), vy = s.v[1].toNumber();
-        vecs.push({ id: "u", x: ux, y: uy, color: "#2F6FD6", labelColor: "#1F56B0", label: "u" }, { id: "v", x: vx, y: vy, color: "#569E74", labelColor: "#255E3D", label: "v" },
-          { id: "sum", x: s.sum[0].toNumber(), y: s.sum[1].toNumber(), color: "#7667C9", labelColor: "#4A3A96", label: "u + v" }, { id: "cu", x: s.scaled[0].toNumber(), y: s.scaled[1].toNumber(), color: "#B06D28", labelColor: "#7D4914", label: "c u" });
+        vecs.push({ id: "u", x: ux, y: uy, color: c.accentDeep, labelColor: c.accentInk, label: "u" }, { id: "v", x: vx, y: vy, color: c.matcha, labelColor: c.matchaInk, label: "v" },
+          { id: "sum", x: s.sum[0].toNumber(), y: s.sum[1].toNumber(), color: c.wisteria, labelColor: c.wisteriaInk, label: "u + v" }, { id: "cu", x: s.scaled[0].toNumber(), y: s.scaled[1].toNumber(), color: c.ochre, labelColor: c.amberInk, label: "c u" });
         if (state.visuals.parallelogram) parallelogram = { u: [ux, uy], v: [vx, vy] };
-        if (state.visuals.headToTail) headToTail.push({ from: [ux, uy], to: [ux + vx, uy + vy], color: "#569E74" });
+        if (state.visuals.headToTail) headToTail.push({ from: [ux, uy], to: [ux + vx, uy + vy], color: c.matcha });
         if (hasInner && !s.uZero && !s.vZero && !(s.angle && s.angle.degrees === 0)) angleArc = { uId: "u", vId: "v", u: [ux, uy], v: [vx, vy], isOrthogonal: s.isOrth };
       } else if (state.mode === "combo") {
         const s = state.combo.solved;
-        s.gens.forEach((g, idx) => vecs.push({ id: `g${idx}`, x: g[0].toNumber(), y: g[1].toNumber(), color: PALETTE[idx % PALETTE.length], labelColor: LABEL_INKS[idx % LABEL_INKS.length], label: "v" + SUB_DIGITS[idx], subBase: "v", subIdx: idx + 1 }));
-        vecs.push({ id: "b", x: s.target[0].toNumber(), y: s.target[1].toNumber(), color: "#322B28", labelColor: "#322B28", label: "b" });
+        s.gens.forEach((g, idx) => vecs.push({ id: `g${idx}`, x: g[0].toNumber(), y: g[1].toNumber(), color: palette[idx % palette.length], labelColor: labelInks[idx % labelInks.length], label: "v" + SUB_DIGITS[idx], subBase: "v", subIdx: idx + 1 }));
+        vecs.push({ id: "b", x: s.target[0].toNumber(), y: s.target[1].toNumber(), color: c.vecB, labelColor: c.vecB, label: "b" });
         if (s.lc.isLinearCombination && s.lc.coefficients) {
           let curX = 0, curY = 0; const terms = [];
-          s.lc.coefficients.forEach((coef, idx) => { const tx = coef.toNumber() * s.gens[idx][0].toNumber(), ty = coef.toNumber() * s.gens[idx][1].toNumber(); terms.push([tx, ty]); if (state.visuals.headToTail) headToTail.push({ from: [curX, curY], to: [curX + tx, curY + ty], color: PALETTE[idx % PALETTE.length] }); curX += tx; curY += ty; });
+          s.lc.coefficients.forEach((coef, idx) => { const tx = coef.toNumber() * s.gens[idx][0].toNumber(), ty = coef.toNumber() * s.gens[idx][1].toNumber(); terms.push([tx, ty]); if (state.visuals.headToTail) headToTail.push({ from: [curX, curY], to: [curX + tx, curY + ty], color: palette[idx % palette.length] }); curX += tx; curY += ty; });
           if (state.visuals.parallelogram && terms.length >= 2) parallelogram = { u: terms[0], v: terms[1] };
         }
       } else {
         const s = state.expr.solved;
-        [["u", "#2F6FD6", "#1F56B0"], ["v", "#569E74", "#255E3D"], ["w", "#B06D28", "#7D4914"], ["z", "#5F554F", "#322B28"]].forEach(([k, col, ink]) => vecs.push({ id: k, x: s[k][0].toNumber(), y: s[k][1].toNumber(), color: col, labelColor: ink, label: k }));
-        if (s.res.kind === "vector" && s.res.dim === 2) vecs.push({ id: "res", x: s.res.approx[0], y: s.res.approx[1], color: "#4E9AF1", labelColor: "#1F56B0", label: "Result" });
+        [["u", c.accentDeep, c.accentInk], ["v", c.matcha, c.matchaInk], ["w", c.ochre, c.amberInk], ["z", c.inkSecondary, c.vecB]].forEach(([k, col, ink]) => vecs.push({ id: k, x: s[k][0].toNumber(), y: s[k][1].toNumber(), color: col, labelColor: ink, label: k }));
+        if (s.res.kind === "vector" && s.res.dim === 2) vecs.push({ id: "res", x: s.res.approx[0], y: s.res.approx[1], color: c.accent, labelColor: c.accentInk, label: "Result" });
       }
-      canvasEl.setAttribute("aria-label", `2D plot showing ${vecs.map((v) => v.label).join(", ")}`);
+      canvasEl.setAttribute("aria-label", `2D Cartesian plane showing ${vecs.map((v) => v.label).join(", ")}`);
       for (const v of vecs) { const li = el("span", "lass-legend-item"), sw = el("span", "lass-legend-swatch"), txt = el("span"); sw.style.backgroundColor = v.color; if (v.subBase) appendSub(txt, v.subBase, v.subIdx); else txt.textContent = v.label; li.append(sw, txt); legendEl.appendChild(li); }
       viewport.setScene({ dim: 2, aspectLock: true, vectors: vecs, parallelogram, headToTail, unitCircle: hasUnit && state.visuals.unitCircle, angleArc }, { animate });
     }
@@ -348,12 +393,53 @@
     });
     clearBtn.addEventListener("click", () => {
       if (root.LASS && root.LASS.sfx) root.LASS.sfx.clear();
-      const st = activeState(); st.edited = true; st.caption = "Cleared";
-      if (state.mode === "ops") { state.ops.u = resizeArr([], st.dim); state.ops.v = resizeArr([], st.dim); state.ops.c = "1"; state.ops.k = "1"; }
-      else if (state.mode === "combo") { state.combo.generators = Array.from({ length: state.combo.k }, () => resizeArr([], st.dim)); state.combo.target = resizeArr([], st.dim); }
-      else { for (const k of ["u", "v", "w", "z"]) state.expr[k] = resizeArr([], st.dim); state.expr.expression = ""; state.expr.solved = null; state.expr.stale = false; if (main) main.clearToast(); renderEditors(false); renderDock(); renderCanvas(false); if (exprInputEl) exprInputEl.focus(); return; }
-      renderEditors(false); solveCurrent(true, false);
+      const st = activeState(); st.edited = true; st.caption = "Cleared"; captionEl.textContent = "Cleared";
+      /** @type {Array<{ el: HTMLInputElement, r: number, c: number, nextVal: string }>} */
+      const targets = [];
+      if (state.mode === "ops") {
+        state.ops.u = resizeArr([], st.dim); state.ops.v = resizeArr([], st.dim); state.ops.c = "1"; state.ops.k = "1";
+        for (let r = 0; r < st.dim; r++) {
+          if (cellGrid[0] && cellGrid[0][r]) targets.push({ el: cellGrid[0][r], r, c: 0, nextVal: "0" });
+          if (cellGrid[1] && cellGrid[1][r]) targets.push({ el: cellGrid[1][r], r, c: 1, nextVal: "0" });
+        }
+        if (cellGrid[2] && cellGrid[2][0]) targets.push({ el: cellGrid[2][0], r: 0, c: 2, nextVal: "1" });
+        if (cellGrid[3] && cellGrid[3][0]) targets.push({ el: cellGrid[3][0], r: 0, c: 3, nextVal: "1" });
+      } else if (state.mode === "combo") {
+        state.combo.generators = Array.from({ length: state.combo.k }, () => resizeArr([], st.dim)); state.combo.target = resizeArr([], st.dim);
+        for (let cIdx = 0; cIdx <= state.combo.k; cIdx++) {
+          for (let r = 0; r < st.dim; r++) {
+            if (cellGrid[cIdx] && cellGrid[cIdx][r]) targets.push({ el: cellGrid[cIdx][r], r, c: cIdx, nextVal: "0" });
+          }
+        }
+      } else {
+        for (const k of ["u", "v", "w", "z"]) state.expr[k] = resizeArr([], st.dim);
+        state.expr.expression = "";
+        for (let cIdx = 0; cIdx < cellGrid.length; cIdx++) {
+          for (let r = 0; r < cellGrid[cIdx].length; r++) targets.push({ el: cellGrid[cIdx][r], r, c: cIdx, nextVal: "0" });
+        }
+        if (exprInputEl) targets.push({ el: exprInputEl, r: st.dim, c: 0, nextVal: "" });
+      }
+      const finishClear = () => {
+        if (state.mode === "expr") {
+          state.expr.solved = null; state.expr.stale = false;
+          if (main) main.clearToast();
+          renderDock(); renderCanvas(false);
+          if (exprInputEl) exprInputEl.focus();
+        } else {
+          solveCurrent(true, false);
+        }
+      };
+      const motion = root.LASS && root.LASS.matrixMotion ? root.LASS.matrixMotion : null;
+      if (motion && typeof motion.waveClear === "function" && targets.length > 0) {
+        motion.waveClear(editorsArea, [], { targets, silentSfx: true, onSettled: finishClear });
+      } else {
+        renderEditors(false);
+        finishClear();
+      }
     });
+    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      window.addEventListener("lass-theme-change", () => renderCanvas(false));
+    }
     syncTabAria(); renderEditors(false); solveCurrent(false, false);
     return Object.freeze({ onTabActivate: () => viewport.onTabActivate(), onTabDeactivate: () => viewport.cancelMorph(true) });
   }

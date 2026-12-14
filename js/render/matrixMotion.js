@@ -7,7 +7,7 @@
   "use strict";
 
   const SPIN_MS = 520, SWAP_OUT_MS = 160, SWAP_IN_MS = 240, SWAP_TOTAL_MS = 400, FALLBACK_MS = 600;
-  const EASE_OUT = "cubic-bezier(0.22, 1, 0.36, 1)";
+  const WAVE_STEP_MS = 25, WAVE_COMMIT_MS = 110, WAVE_TOTAL_MS = 280;
 
   let motionToken = 0, cancelWatermark = 0;
   /** @type {WeakMap<HTMLElement, number>} */
@@ -68,6 +68,7 @@
     if (input) return input;
     let span = /** @type {HTMLElement | null} */ (cellEl.querySelector(".lass-cell-text"));
     if (!span) {
+      if (typeof document === "undefined") return cellEl;
       const existing = cellEl.textContent || "";
       cellEl.textContent = "";
       span = document.createElement("span");
@@ -94,7 +95,8 @@
 
   /** @param {HTMLElement} cellEl @param {string} [val] */
   function restoreCell(cellEl, val) {
-    cellEl.classList.remove("is-spinning");
+    cellEl.classList.remove("is-spinning", "is-clearing");
+    cellEl.style.removeProperty("--lass-clear-delay");
     const drums = cellEl.querySelectorAll(".odometer-drum");
     for (let i = 0; i < drums.length; i++) drums[i].remove();
     const input = /** @type {HTMLInputElement | null} */ (cellEl.querySelector("input"));
@@ -104,6 +106,8 @@
         cellEl.dataset.value = val;
       }
       input.readOnly = false; input.tabIndex = 0;
+      input.classList.remove("lass-swap-text-out", "lass-swap-text-in", "is-clearing");
+      input.style.removeProperty("--lass-clear-delay");
       input.style.opacity = ""; input.style.pointerEvents = ""; input.style.transition = "";
     } else {
       const span = ensureContentNode(cellEl);
@@ -113,6 +117,8 @@
       } else if (cellEl.dataset.value === undefined) {
         cellEl.dataset.value = (span.textContent || "").trim();
       }
+      span.classList.remove("lass-swap-text-out", "lass-swap-text-in", "is-clearing");
+      span.style.removeProperty("--lass-clear-delay");
       span.style.opacity = ""; span.style.transition = "";
     }
   }
@@ -132,8 +138,17 @@
     if (!gridEl || typeof gridEl.querySelectorAll !== "function") return;
     const leftovers = gridEl.querySelectorAll(".odometer-drum, .lass-swap-halo");
     for (let i = 0; i < leftovers.length; i++) leftovers[i].remove();
-    const spinning = gridEl.querySelectorAll(".lass-cell.is-spinning");
-    for (let i = 0; i < spinning.length; i++) restoreCell(/** @type {HTMLElement} */ (spinning[i]));
+    const activeCells = gridEl.querySelectorAll(".lass-cell.is-spinning, .lass-cell.is-clearing");
+    for (let i = 0; i < activeCells.length; i++) restoreCell(/** @type {HTMLElement} */ (activeCells[i]));
+    const staleNodes = gridEl.querySelectorAll(".lass-swap-text-out, .lass-swap-text-in, .lass-cell-input.is-clearing");
+    for (let i = 0; i < staleNodes.length; i++) {
+      const n = /** @type {HTMLElement} */ (staleNodes[i]);
+      n.classList.remove("lass-swap-text-out", "lass-swap-text-in", "is-clearing");
+      n.style.removeProperty("--lass-clear-delay");
+      if (typeof HTMLInputElement !== "undefined" && n instanceof HTMLInputElement) {
+        n.readOnly = false; n.tabIndex = 0; n.style.pointerEvents = "";
+      }
+    }
   }
 
   /** Immediately cancel active motion (for one grid or globally across document). @param {HTMLElement} [targetGridEl] */
@@ -145,8 +160,17 @@
     if (typeof document === "undefined") return;
     const leftovers = document.querySelectorAll(".odometer-drum, .lass-swap-halo");
     for (let i = 0; i < leftovers.length; i++) leftovers[i].remove();
-    const spinning = document.querySelectorAll(".lass-cell.is-spinning");
-    for (let i = 0; i < spinning.length; i++) restoreCell(/** @type {HTMLElement} */ (spinning[i]));
+    const activeCells = document.querySelectorAll(".lass-cell.is-spinning, .lass-cell.is-clearing");
+    for (let i = 0; i < activeCells.length; i++) restoreCell(/** @type {HTMLElement} */ (activeCells[i]));
+    const staleNodes = document.querySelectorAll(".lass-swap-text-out, .lass-swap-text-in, .lass-cell-input.is-clearing");
+    for (let i = 0; i < staleNodes.length; i++) {
+      const n = /** @type {HTMLElement} */ (staleNodes[i]);
+      n.classList.remove("lass-swap-text-out", "lass-swap-text-in", "is-clearing");
+      n.style.removeProperty("--lass-clear-delay");
+      if (typeof HTMLInputElement !== "undefined" && n instanceof HTMLInputElement) {
+        n.readOnly = false; n.tabIndex = 0; n.style.pointerEvents = "";
+      }
+    }
   }
 
   /** @param {HTMLElement} gridEl @param {string[][]} nextValues @param {number[]} [minChars] @param {boolean} [shrink] */
@@ -251,7 +275,7 @@
     else beginSpin();
   }
 
-  /** Pure 400ms fade swap (160ms out -> swap -> 240ms in) with unified rectangular .lass-swap-halo. @param {HTMLElement} gridEl @param {{ kind: "row" | "col", indices: number[], nextValues: string[][], shrinkAfterSpin?: boolean, instant?: boolean, minColChars?: number[], onSettled?: () => void }} config */
+  /** Pure 400ms GPU keyframe fade swap (160ms out -> swap -> 240ms in) with unified rectangular .lass-swap-halo. @param {HTMLElement} gridEl @param {{ kind: "row" | "col", indices: number[], nextValues: string[][], shrinkAfterSpin?: boolean, instant?: boolean, minColChars?: number[], onSettled?: () => void }} config */
   function fadeSwap(gridEl, config) {
     if (!gridEl || !config || !Array.isArray(config.nextValues) || config.nextValues.length === 0) return;
     const st = prepareGrid(gridEl, config.nextValues, config.minColChars, config.shrinkAfterSpin !== false);
@@ -276,26 +300,33 @@
         if (!st.cells[r][c] || !tracks.includes(isRow ? r : c)) continue;
         const cell = st.cells[r][c];
         const node = ensureContentNode(cell);
-        if (node instanceof HTMLInputElement) lockInput(node);
-        node.style.transition = "none";
-        node.style.opacity = "1";
+        if (typeof HTMLInputElement !== "undefined" && node instanceof HTMLInputElement) lockInput(node);
+        node.classList.remove("lass-swap-text-out", "lass-swap-text-in");
         affected.push({ r, c, cell, node });
       }
     }
-    void gridEl.offsetWidth;
     let done = false;
     let swapped = false;
     /** @type {number | null} */
     let startRafId = null;
-    /** @type {number | null} */
-    let swapRafId = null;
     /** @type {Array<ReturnType<typeof setTimeout>>} */
     const timers = [];
+    /** @type {((e: AnimationEvent) => void) | null} */
+    let outEndHandler = null;
+    /** @type {((e: AnimationEvent) => void) | null} */
+    let inEndHandler = null;
+    const watchNode = affected.length > 0 ? affected[0].node : null;
+
+    const detachListeners = () => {
+      if (watchNode && outEndHandler) { watchNode.removeEventListener("animationend", outEndHandler); outEndHandler = null; }
+      if (watchNode && inEndHandler) { watchNode.removeEventListener("animationend", inEndHandler); inEndHandler = null; }
+    };
+
     const finalize = (/** @type {boolean} */ notify) => {
       if (done) return;
       done = true;
+      detachListeners();
       if (startRafId !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(startRafId);
-      if (swapRafId !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(swapRafId);
       for (let i = 0; i < timers.length; i++) clearTimeout(timers[i]);
       activeRecords.delete(record);
       for (let i = 0; i < halos.length; i++) halos[i].remove();
@@ -310,25 +341,23 @@
     const performSwapAndFadeIn = () => {
       if (done || swapped || token <= cancelWatermark || gridTokens.get(gridEl) !== token) return;
       swapped = true;
+      if (watchNode && outEndHandler) { watchNode.removeEventListener("animationend", outEndHandler); outEndHandler = null; }
       for (let i = 0; i < affected.length; i++) {
         const it = affected[i], v = String(config.nextValues[it.r][it.c]).trim();
-        it.node.style.transition = "none";
-        it.node.style.opacity = "0";
-        if (it.node instanceof HTMLInputElement) it.node.value = v; else it.node.textContent = v;
+        if (typeof HTMLInputElement !== "undefined" && it.node instanceof HTMLInputElement) it.node.value = v;
+        else it.node.textContent = v;
         it.cell.dataset.value = v;
+        it.node.classList.remove("lass-swap-text-out");
+        it.node.classList.add("lass-swap-text-in");
       }
-      void gridEl.offsetWidth;
-      const beginFadeIn = () => {
-        swapRafId = null;
-        if (done || token <= cancelWatermark || gridTokens.get(gridEl) !== token) return;
-        for (let i = 0; i < affected.length; i++) {
-          affected[i].node.style.transition = `opacity ${SWAP_IN_MS}ms ${EASE_OUT}`;
-          affected[i].node.style.opacity = "1";
-        }
-        timers.push(setTimeout(() => finalize(true), SWAP_IN_MS + 16));
-      };
-      if (typeof requestAnimationFrame === "function") swapRafId = requestAnimationFrame(beginFadeIn);
-      else beginFadeIn();
+      if (watchNode) {
+        inEndHandler = (/** @type {AnimationEvent} */ e) => {
+          if (e.target !== watchNode || (e.animationName && e.animationName !== "lassSwapTextIn")) return;
+          finalize(true);
+        };
+        watchNode.addEventListener("animationend", inEndHandler);
+      }
+      timers.push(setTimeout(() => finalize(true), SWAP_IN_MS + 40));
     };
 
     const beginFadeOut = () => {
@@ -344,11 +373,22 @@
         gridEl.appendChild(halo);
         return halo;
       });
-      for (let i = 0; i < affected.length; i++) {
-        affected[i].node.style.transition = `opacity ${SWAP_OUT_MS}ms ease-out`;
-        affected[i].node.style.opacity = "0";
+      if (root.LASS && root.LASS.sfx && typeof root.LASS.sfx.swap === "function") root.LASS.sfx.swap();
+      if (affected.length === 0) {
+        timers.push(setTimeout(() => finalize(true), SWAP_TOTAL_MS));
+        return;
       }
-      timers.push(setTimeout(performSwapAndFadeIn, SWAP_OUT_MS));
+      for (let i = 0; i < affected.length; i++) {
+        affected[i].node.classList.add("lass-swap-text-out");
+      }
+      if (watchNode) {
+        outEndHandler = (/** @type {AnimationEvent} */ e) => {
+          if (e.target !== watchNode || (e.animationName && e.animationName !== "lassSwapTextOut")) return;
+          performSwapAndFadeIn();
+        };
+        watchNode.addEventListener("animationend", outEndHandler);
+      }
+      timers.push(setTimeout(performSwapAndFadeIn, SWAP_OUT_MS + 24));
     };
 
     if (typeof requestAnimationFrame === "function") startRafId = requestAnimationFrame(beginFadeOut);
@@ -356,9 +396,172 @@
     timers.push(setTimeout(() => finalize(true), Math.max(FALLBACK_MS, SWAP_TOTAL_MS + 220)));
   }
 
+  /**
+   * Diagonal wave clear (25ms * (r + c) stagger + warm-oat wipe flash).
+   * Works on both .lass-cell matrix grids (matrixInput) and flexible .lass-cell-input grids (tabVectors, tabApplications).
+   * @param {HTMLElement} gridEl
+   * @param {string[][]} nextValues
+   * @param {{ shrinkAfterSpin?: boolean, instant?: boolean, minColChars?: number[], silentSfx?: boolean, targets?: Array<{ el: HTMLInputElement, r: number, c: number, nextVal: string }>, onSettled?: () => void }} [options]
+   */
+  function waveClear(gridEl, nextValues, options) {
+    if (!gridEl) return;
+    const opts = options || {};
+    const hasMatrixCells = typeof gridEl.querySelectorAll === "function" && gridEl.querySelectorAll(".lass-cell").length > 0;
+
+    if (hasMatrixCells && Array.isArray(nextValues) && nextValues.length > 0) {
+      const st = prepareGrid(gridEl, nextValues, opts.minColChars, opts.shrinkAfterSpin !== false);
+      /** @type {Array<{ r: number, c: number, cell: HTMLElement, nextVal: string }>} */
+      const changes = [];
+      for (let r = 0; r < st.rows; r++) {
+        for (let c = 0; c < st.cols; c++) {
+          const cell = st.cells[r][c];
+          if (!cell) continue;
+          const prevVal = st.prevValues[r][c], nextVal = String(nextValues[r][c]).trim();
+          if (prevVal !== nextVal) changes.push({ r, c, cell, nextVal });
+        }
+      }
+      if (opts.instant || prefersReducedMotion() || typeof document === "undefined" || changes.length === 0) {
+        commitAllCells(st.cells, nextValues);
+        applyColWidths(gridEl, st.settledChars);
+        if (typeof opts.onSettled === "function") opts.onSettled();
+        return;
+      }
+
+      applyColWidths(gridEl, st.expandedChars);
+      const token = ++motionToken;
+      gridTokens.set(gridEl, token);
+      let done = false;
+      /** @type {number | null} */
+      let startRafId = null;
+      /** @type {Array<ReturnType<typeof setTimeout>>} */
+      const timers = [];
+
+      const finalize = (/** @type {boolean} */ notify) => {
+        if (done) return;
+        done = true;
+        if (startRafId !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(startRafId);
+        for (let i = 0; i < timers.length; i++) clearTimeout(timers[i]);
+        activeRecords.delete(record);
+        commitAllCells(st.cells, nextValues);
+        applyColWidths(gridEl, st.settledChars);
+        if (notify && token > cancelWatermark && gridTokens.get(gridEl) === token && typeof opts.onSettled === "function") opts.onSettled();
+      };
+      const record = { token, gridEl, abort: () => finalize(false) };
+      activeRecords.add(record);
+
+      const beginWave = () => {
+        startRafId = null;
+        if (done || token <= cancelWatermark || gridTokens.get(gridEl) !== token) return;
+        if (!opts.silentSfx && root.LASS && root.LASS.sfx && typeof root.LASS.sfx.clear === "function") root.LASS.sfx.clear();
+        let maxDelay = 0;
+        for (let i = 0; i < changes.length; i++) {
+          const item = changes[i];
+          const delay = WAVE_STEP_MS * (item.r + item.c);
+          if (delay > maxDelay) maxDelay = delay;
+          const input = /** @type {HTMLInputElement | null} */ (item.cell.querySelector("input"));
+          if (input) lockInput(input);
+          item.cell.style.setProperty("--lass-clear-delay", `${delay}ms`);
+          item.cell.classList.add("is-clearing");
+          timers.push(setTimeout(() => {
+            if (done || token <= cancelWatermark || gridTokens.get(gridEl) !== token) return;
+            if (input) input.value = item.nextVal;
+            else ensureContentNode(item.cell).textContent = item.nextVal;
+            item.cell.dataset.value = item.nextVal;
+          }, delay + WAVE_COMMIT_MS));
+        }
+        timers.push(setTimeout(() => finalize(true), maxDelay + WAVE_TOTAL_MS));
+      };
+
+      if (typeof requestAnimationFrame === "function") startRafId = requestAnimationFrame(beginWave);
+      else beginWave();
+      return;
+    }
+
+    // Flexible input-grid path (Vectors & Applications workspaces)
+    cancelGrid(gridEl);
+    /** @type {Array<{ el: HTMLInputElement, r: number, c: number, nextVal: string }>} */
+    let items = [];
+    if (Array.isArray(opts.targets) && opts.targets.length > 0) {
+      items = opts.targets.map((t) => ({ el: t.el, r: t.r, c: t.c, nextVal: String(t.nextVal) }));
+    } else if (typeof gridEl.querySelectorAll === "function" && Array.isArray(nextValues)) {
+      const flatVals = nextValues.reduce((acc, row) => acc.concat(Array.isArray(row) ? row : [row]), /** @type {any[]} */ ([]));
+      const cols = Array.isArray(nextValues[0]) && nextValues[0].length > 0 ? nextValues[0].length : 1;
+      const nodes = gridEl.querySelectorAll(".lass-cell-input");
+      for (let i = 0; i < nodes.length && i < flatVals.length; i++) {
+        const inp = /** @type {HTMLInputElement} */ (nodes[i]);
+        const r = inp.dataset && inp.dataset.row !== undefined ? Number(inp.dataset.row) : Math.floor(i / cols);
+        const c = inp.dataset && inp.dataset.col !== undefined ? Number(inp.dataset.col) : (i % cols);
+        items.push({ el: inp, r, c, nextVal: String(flatVals[i]) });
+      }
+    }
+
+    const commitFlexible = () => {
+      for (let i = 0; i < items.length; i++) {
+        const inp = items[i].el;
+        if (!inp) continue;
+        inp.value = items[i].nextVal;
+        inp.readOnly = false;
+        inp.tabIndex = 0;
+        inp.style.pointerEvents = "";
+        inp.classList.remove("is-clearing");
+        inp.style.removeProperty("--lass-clear-delay");
+      }
+    };
+
+    const changes = items.filter((it) => it.el && it.el.value.trim() !== it.nextVal.trim());
+    if (opts.instant || prefersReducedMotion() || typeof document === "undefined" || changes.length === 0) {
+      commitFlexible();
+      if (typeof opts.onSettled === "function") opts.onSettled();
+      return;
+    }
+
+    const token = ++motionToken;
+    gridTokens.set(gridEl, token);
+    let done = false;
+    /** @type {number | null} */
+    let startRafId = null;
+    /** @type {Array<ReturnType<typeof setTimeout>>} */
+    const timers = [];
+
+    const finalize = (/** @type {boolean} */ notify) => {
+      if (done) return;
+      done = true;
+      if (startRafId !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(startRafId);
+      for (let i = 0; i < timers.length; i++) clearTimeout(timers[i]);
+      activeRecords.delete(record);
+      commitFlexible();
+      if (notify && token > cancelWatermark && gridTokens.get(gridEl) === token && typeof opts.onSettled === "function") opts.onSettled();
+    };
+    const record = { token, gridEl, abort: () => finalize(false) };
+    activeRecords.add(record);
+
+    const beginWave = () => {
+      startRafId = null;
+      if (done || token <= cancelWatermark || gridTokens.get(gridEl) !== token) return;
+      if (!opts.silentSfx && root.LASS && root.LASS.sfx && typeof root.LASS.sfx.clear === "function") root.LASS.sfx.clear();
+      let maxDelay = 0;
+      for (let i = 0; i < changes.length; i++) {
+        const item = changes[i];
+        const delay = WAVE_STEP_MS * (item.r + item.c);
+        if (delay > maxDelay) maxDelay = delay;
+        lockInput(item.el);
+        item.el.style.setProperty("--lass-clear-delay", `${delay}ms`);
+        item.el.classList.add("is-clearing");
+        timers.push(setTimeout(() => {
+          if (done || token <= cancelWatermark || gridTokens.get(gridEl) !== token) return;
+          item.el.value = item.nextVal;
+        }, delay + WAVE_COMMIT_MS));
+      }
+      timers.push(setTimeout(() => finalize(true), maxDelay + WAVE_TOTAL_MS));
+    };
+
+    if (typeof requestAnimationFrame === "function") startRafId = requestAnimationFrame(beginWave);
+    else beginWave();
+  }
+
   const api = Object.freeze({
-    SPIN_MS, SWAP_OUT_MS, SWAP_IN_MS, SWAP_TOTAL_MS, FALLBACK_MS,
-    prefersReducedMotion, placeCell, computeColChars, buildColTemplate, applyColWidths, spinGrid, fadeSwap, cancel
+    SPIN_MS, SWAP_OUT_MS, SWAP_IN_MS, SWAP_TOTAL_MS, FALLBACK_MS, WAVE_STEP_MS, WAVE_COMMIT_MS, WAVE_TOTAL_MS,
+    prefersReducedMotion, placeCell, computeColChars, buildColTemplate, applyColWidths, spinGrid, fadeSwap, waveClear, cancel
   });
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else { root.LASS = root.LASS || {}; root.LASS.matrixMotion = api; }

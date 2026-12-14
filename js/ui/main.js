@@ -56,6 +56,7 @@
   /** @type {any} */
   let masterGain = null;
   let lastTickAt = 0;
+  let lastClearAt = 0;
 
   /** @type {Record<string, HTMLButtonElement>} */
   const topbarButtons = {};
@@ -175,6 +176,9 @@
       playTone({ type: "sine", f0: 587.33, f1: 440, dur: 0.115, delay: 0.035, peak: 0.24 });
     },
     clear() {
+      const now = Date.now();
+      if (now - lastClearAt < 80) return;
+      lastClearAt = now;
       playTone({ type: "sine", f0: 493.88, f1: 392, dur: 0.06, delay: 0, peak: 0.30 });
       playTone({ type: "sine", f0: 369.99, f1: 277.18, dur: 0.085, delay: 0.045, peak: 0.28 });
     },

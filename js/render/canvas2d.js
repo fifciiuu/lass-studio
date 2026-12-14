@@ -10,6 +10,54 @@
   const MORPH_MS = 350;
   const HIT_RADIUS_PX = 16;
   const GROWTH_PAD = Object.freeze({ left: 64, right: 24, top: 24, bottom: 38 });
+  const LIGHT_PALETTE = Object.freeze({
+    bg: "#FCF9F2",
+    grid: "#EDE6D8",
+    axis: "#BFB39E",
+    dot: "rgba(191, 179, 158, 0.52)",
+    label: "#756A63",
+    inkSecondary: "#5F554F",
+    accent: "#4E9AF1",
+    accentDeep: "#2F6FD6",
+    accentInk: "#1F56B0",
+    matcha: "#569E74",
+    matchaInk: "#255E3D",
+    wisteria: "#7667C9",
+    card: "#FFFFFF",
+    vecB: "#322B28",
+    isDark: false
+  });
+
+  /** Read live CSS theme tokens for canvas rendering, with exact Warm Milk light hex fallback in Node/headless. */
+  function readThemePalette() {
+    if (typeof document === "undefined" || typeof getComputedStyle !== "function" || !document.documentElement) {
+      return LIGHT_PALETTE;
+    }
+    const cs = getComputedStyle(document.documentElement);
+    /** @param {string} prop @param {string} fallback */
+    const tok = (prop, fallback) => {
+      const val = cs.getPropertyValue(prop);
+      return val && val.trim() ? val.trim() : fallback;
+    };
+    const isDark = Boolean(document.documentElement.dataset && document.documentElement.dataset.theme === "dark");
+    return {
+      bg: tok("--lass-canvas-bg", LIGHT_PALETTE.bg),
+      grid: tok("--lass-canvas-grid", LIGHT_PALETTE.grid),
+      axis: tok("--lass-canvas-axis", LIGHT_PALETTE.axis),
+      dot: tok("--lass-canvas-dot", LIGHT_PALETTE.dot),
+      label: tok("--lass-canvas-label", LIGHT_PALETTE.label),
+      inkSecondary: tok("--lass-ink-secondary", LIGHT_PALETTE.inkSecondary),
+      accent: tok("--lass-accent", LIGHT_PALETTE.accent),
+      accentDeep: tok("--lass-accent-deep", LIGHT_PALETTE.accentDeep),
+      accentInk: tok("--lass-accent-ink", LIGHT_PALETTE.accentInk),
+      matcha: tok("--lass-matcha", LIGHT_PALETTE.matcha),
+      matchaInk: tok("--lass-matcha-ink", LIGHT_PALETTE.matchaInk),
+      wisteria: tok("--lass-wisteria", LIGHT_PALETTE.wisteria),
+      card: tok("--lass-card", LIGHT_PALETTE.card),
+      vecB: tok("--lass-canvas-vec-b", LIGHT_PALETTE.vecB),
+      isDark
+    };
+  }
 
   /** Compute nice tick step s = m * 10^k (m in {1, 2, 5}) targeting 6-12 gridlines over span. @param {number} span @param {number} [targetTicks=8] @returns {number} */
   function niceStep(span, targetTicks = 8) {
@@ -158,18 +206,18 @@
       return { x: sx, y: sy };
     }
 
-    function drawArrow(x0, y0, x1, y1, color, dashed, lw) {
+    function drawArrow(x0, y0, x1, y1, color, dashed, lw, pal) {
       const len = Math.hypot(x1 - x0, y1 - y0);
       ctx.save(); ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = lw; ctx.lineCap = "round";
       if (dashed) ctx.setLineDash([5, 5]);
       if (len < 1e-6) {
         ctx.beginPath(); ctx.arc(x0, y0, 4.5, 0, Math.PI * 2); ctx.fill();
-        ctx.lineWidth = 2; ctx.strokeStyle = "#FCF9F2"; ctx.stroke(); ctx.restore(); return;
+        ctx.lineWidth = 2; ctx.strokeStyle = pal.bg; ctx.stroke(); ctx.restore(); return;
       }
       const head = Math.min(10, Math.max(6, len * 0.25)), ang = Math.atan2(y1 - y0, x1 - x0);
       const ex = x1 - Math.cos(ang) * head * 0.72, ey = y1 - Math.sin(ang) * head * 0.72;
       if (!dashed) {
-        ctx.save(); ctx.globalAlpha = 0.14; ctx.lineWidth = lw + 3.5;
+        ctx.save(); ctx.globalAlpha = pal.isDark ? 0.22 : 0.14; ctx.lineWidth = lw + 3.5;
         ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(ex, ey); ctx.stroke(); ctx.restore();
       }
       ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(ex, ey); ctx.stroke();
@@ -179,16 +227,16 @@
       ctx.closePath(); ctx.fill(); ctx.restore();
     }
 
-    function drawHaloText(text, x, y, color, w, h, align, font) {
+    function drawHaloText(text, x, y, color, w, h, align, font, haloBg) {
       ctx.save(); ctx.font = font || "600 12px 'Segoe UI', Arial, sans-serif";
       ctx.textAlign = align || "center"; ctx.textBaseline = "middle";
       const cx = Math.max(16, Math.min(w - 16, x)), cy = Math.max(16, Math.min(h - 16, y));
-      ctx.lineJoin = "round"; ctx.lineWidth = 4; ctx.strokeStyle = "#FCF9F2";
+      ctx.lineJoin = "round"; ctx.lineWidth = 4; ctx.strokeStyle = haloBg || LIGHT_PALETTE.bg;
       ctx.strokeText(text, cx, cy); ctx.fillStyle = color; ctx.fillText(text, cx, cy); ctx.restore();
     }
 
-    /** Draw aspectLock: false Growth Graph mode. @param {any} scene @param {number} w @param {number} h */
-    function drawGrowthScene(scene, w, h) {
+    /** Draw aspectLock: false Growth Graph mode. @param {any} scene @param {number} w @param {number} h @param {any} pal */
+    function drawGrowthScene(scene, w, h, pal) {
       const b = scene.bounds || computeGrowthBounds(scene), pad = GROWTH_PAD;
       const plotLeft = pad.left, plotRight = Math.max(plotLeft + 1, w - pad.right);
       const plotTop = pad.top, plotBottom = Math.max(plotTop + 1, h - pad.bottom);
@@ -196,7 +244,7 @@
       const yStep = niceStep(b.yMax - b.yMin, 8), nSpan = Math.max(1, Math.round(b.xMax)), xStep = niceYearStep(nSpan);
       const monoTickFont = "600 11px 'Cascadia Mono', Consolas, monospace";
 
-      ctx.save(); ctx.lineWidth = 1; ctx.strokeStyle = "#EDE6D8";
+      ctx.save(); ctx.lineWidth = 1; ctx.strokeStyle = pal.grid;
       /** @type {number[]} */ const yTicks = [];
       for (let gy = 0, c = 0; gy <= b.yMax + yStep * 1e-6 && c < 40; gy += yStep, c++) {
         if (gy > b.yMax + 1e-6) break;
@@ -208,29 +256,31 @@
         xTicks.push(gx);
         const p = proj(gx, 0); ctx.beginPath(); ctx.moveTo(p.x, plotTop); ctx.lineTo(p.x, plotBottom); ctx.stroke();
       }
-      ctx.strokeStyle = "#BFB39E"; ctx.lineWidth = 1.5;
+      ctx.strokeStyle = pal.axis; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.moveTo(plotLeft, plotTop); ctx.lineTo(plotLeft, plotBottom); ctx.lineTo(plotRight, plotBottom); ctx.stroke();
       ctx.restore();
 
-      for (let i = 0; i < yTicks.length; i++) drawHaloText(fmtBalanceTick(yTicks[i]), plotLeft - 8, proj(0, yTicks[i]).y, "#756A63", w, h, "right", monoTickFont);
-      for (let i = 0; i < xTicks.length; i++) drawHaloText(fmtTick(xTicks[i]), proj(xTicks[i], 0).x, plotBottom + 14, "#756A63", w, h, "center", monoTickFont);
-      drawHaloText("Year", plotRight - 6, h - 10, "#5F554F", w, h, "right", "600 11px 'Segoe UI', Arial, sans-serif");
-      drawHaloText("Balance", plotLeft + 4, 12, "#5F554F", w, h, "left", "600 11px 'Segoe UI', Arial, sans-serif");
+      for (let i = 0; i < yTicks.length; i++) drawHaloText(fmtBalanceTick(yTicks[i]), plotLeft - 8, proj(0, yTicks[i]).y, pal.label, w, h, "right", monoTickFont, pal.bg);
+      for (let i = 0; i < xTicks.length; i++) drawHaloText(fmtTick(xTicks[i]), proj(xTicks[i], 0).x, plotBottom + 14, pal.label, w, h, "center", monoTickFont, pal.bg);
+      drawHaloText("Year", plotRight - 6, h - 10, pal.inkSecondary, w, h, "right", "600 11px 'Segoe UI', Arial, sans-serif", pal.bg);
+      drawHaloText("Balance", plotLeft + 4, 12, pal.inkSecondary, w, h, "left", "600 11px 'Segoe UI', Arial, sans-serif", pal.bg);
 
       const comp = Array.isArray(scene.compoundPoints) ? scene.compoundPoints : [];
       if (comp.length === 0) return;
       const yrOf = (/** @type {any} */ pt, /** @type {number} */ i) => (typeof pt.year === "number" ? pt.year : i);
+      const accentRgb = pal.isDark ? "110, 176, 255" : "78, 154, 241";
+      const wistRgb = pal.isDark ? "155, 141, 242" : "118, 103, 201";
 
       if (openYear !== null && openYear >= 0 && openYear < comp.length) {
         const pTop = proj(yrOf(comp[openYear], openYear), comp[openYear].y), pBot = proj(yrOf(comp[openYear], openYear), 0);
-        ctx.save(); ctx.setLineDash([3, 3]); ctx.strokeStyle = "rgba(78, 154, 241, 0.55)"; ctx.lineWidth = 1.25;
+        ctx.save(); ctx.setLineDash([3, 3]); ctx.strokeStyle = `rgba(${accentRgb}, 0.58)`; ctx.lineWidth = 1.25;
         ctx.beginPath(); ctx.moveTo(pTop.x, pTop.y); ctx.lineTo(pBot.x, pBot.y); ctx.stroke(); ctx.restore();
       }
 
       if (comp.length >= 2) {
         ctx.save();
         const grad = ctx.createLinearGradient(0, plotTop, 0, plotBottom);
-        grad.addColorStop(0, "rgba(78, 154, 241, 0.16)"); grad.addColorStop(1, "rgba(78, 154, 241, 0.01)");
+        grad.addColorStop(0, `rgba(${accentRgb}, ${pal.isDark ? 0.22 : 0.16})`); grad.addColorStop(1, `rgba(${accentRgb}, 0.01)`);
         const p0 = proj(yrOf(comp[0], 0), comp[0].y), pN = proj(yrOf(comp[comp.length - 1], comp.length - 1), comp[comp.length - 1].y);
         ctx.beginPath(); ctx.moveTo(p0.x, plotBottom); ctx.lineTo(p0.x, p0.y);
         for (let i = 1; i < comp.length; i++) { const p = proj(yrOf(comp[i], i), comp[i].y); ctx.lineTo(p.x, p.y); }
@@ -240,7 +290,7 @@
       const simp = scene.showSimple && Array.isArray(scene.simplePoints) ? scene.simplePoints : [];
       /** @type {{ x: number, y: number } | null} */ let lastSimple = null;
       if (simp.length >= 2) {
-        ctx.save(); ctx.strokeStyle = "#569E74"; ctx.lineWidth = 2; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.setLineDash([6, 4]);
+        ctx.save(); ctx.strokeStyle = pal.matcha; ctx.lineWidth = 2; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.setLineDash([6, 4]);
         ctx.beginPath();
         for (let i = 0; i < simp.length; i++) { const p = proj(yrOf(simp[i], i), simp[i].y); if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); lastSimple = p; }
         ctx.stroke(); ctx.restore();
@@ -254,40 +304,41 @@
           ctx.stroke();
         };
         ctx.save(); ctx.lineCap = "round"; ctx.lineJoin = "round";
-        ctx.strokeStyle = "rgba(78, 154, 241, 0.16)"; ctx.lineWidth = 6; traceComp();
-        ctx.strokeStyle = "#2F6FD6"; ctx.lineWidth = 2.5; traceComp();
+        ctx.strokeStyle = `rgba(${accentRgb}, ${pal.isDark ? 0.24 : 0.16})`; ctx.lineWidth = 6; traceComp();
+        ctx.strokeStyle = pal.isDark ? pal.accent : pal.accentDeep; ctx.lineWidth = 2.5; traceComp();
         ctx.restore();
       }
 
-      if (lastComp) drawHaloText("Compound", lastComp.x - 10, lastComp.y - 14, "#1F56B0", w, h, "right", "600 11.5px 'Segoe UI', Arial, sans-serif");
+      if (lastComp) drawHaloText("Compound", lastComp.x - 10, lastComp.y - 14, pal.accentInk, w, h, "right", "600 11.5px 'Segoe UI', Arial, sans-serif", pal.bg);
       if (lastSimple && lastComp) {
         const sy = Math.abs(lastSimple.y - lastComp.y) < 18 ? lastSimple.y + 16 : lastSimple.y + 12;
-        drawHaloText("Simple", lastSimple.x - 10, sy, "#255E3D", w, h, "right", "600 11.5px 'Segoe UI', Arial, sans-serif");
+        drawHaloText("Simple", lastSimple.x - 10, sy, pal.matchaInk, w, h, "right", "600 11.5px 'Segoe UI', Arial, sans-serif", pal.bg);
       }
 
       // Dynamic Dots: all 0..N when N <= 20; ONLY overridden, hovered, and open years when N > 20
       const showAllDots = nSpan <= 20;
+      const compDotFill = pal.isDark ? pal.accent : pal.accentDeep;
       for (let i = 0; i < comp.length; i++) {
         const pt = comp[i], yr = yrOf(pt, i), isOver = Boolean(pt.isOverridden), isHov = hoveredYear === yr, isOpen = openYear === yr;
         if (!showAllDots && !isOver && !isHov && !isOpen) continue;
         const p = proj(yr, pt.y);
         ctx.save();
         if (isOpen) {
-          ctx.beginPath(); ctx.arc(p.x, p.y, 10, 0, Math.PI * 2); ctx.fillStyle = "rgba(78, 154, 241, 0.22)"; ctx.fill();
-          ctx.beginPath(); ctx.arc(p.x, p.y, 7.2, 0, Math.PI * 2); ctx.strokeStyle = "#4E9AF1"; ctx.lineWidth = 1.6; ctx.stroke();
-          ctx.beginPath(); ctx.arc(p.x, p.y, 4.4, 0, Math.PI * 2); ctx.fillStyle = isOver ? "#FFFFFF" : "#2F6FD6"; ctx.fill();
-          ctx.strokeStyle = isOver ? "#7667C9" : "#FFFFFF"; ctx.lineWidth = isOver ? 2.2 : 1.6; ctx.stroke();
+          ctx.beginPath(); ctx.arc(p.x, p.y, 10, 0, Math.PI * 2); ctx.fillStyle = `rgba(${accentRgb}, 0.24)`; ctx.fill();
+          ctx.beginPath(); ctx.arc(p.x, p.y, 7.2, 0, Math.PI * 2); ctx.strokeStyle = pal.accent; ctx.lineWidth = 1.6; ctx.stroke();
+          ctx.beginPath(); ctx.arc(p.x, p.y, 4.4, 0, Math.PI * 2); ctx.fillStyle = isOver ? pal.card : compDotFill; ctx.fill();
+          ctx.strokeStyle = isOver ? pal.wisteria : pal.card; ctx.lineWidth = isOver ? 2.2 : 1.6; ctx.stroke();
         } else if (isHov) {
-          ctx.beginPath(); ctx.arc(p.x, p.y, 8.5, 0, Math.PI * 2); ctx.fillStyle = "rgba(78, 154, 241, 0.20)"; ctx.fill();
-          ctx.beginPath(); ctx.arc(p.x, p.y, 4.8, 0, Math.PI * 2); ctx.fillStyle = isOver ? "#FFFFFF" : "#2F6FD6"; ctx.fill();
-          ctx.strokeStyle = isOver ? "#7667C9" : "#FCF9F2"; ctx.lineWidth = isOver ? 2.2 : 1.7; ctx.stroke();
+          ctx.beginPath(); ctx.arc(p.x, p.y, 8.5, 0, Math.PI * 2); ctx.fillStyle = `rgba(${accentRgb}, 0.22)`; ctx.fill();
+          ctx.beginPath(); ctx.arc(p.x, p.y, 4.8, 0, Math.PI * 2); ctx.fillStyle = isOver ? pal.card : compDotFill; ctx.fill();
+          ctx.strokeStyle = isOver ? pal.wisteria : pal.bg; ctx.lineWidth = isOver ? 2.2 : 1.7; ctx.stroke();
         } else if (isOver) {
-          ctx.beginPath(); ctx.arc(p.x, p.y, 7.2, 0, Math.PI * 2); ctx.fillStyle = "rgba(118, 103, 201, 0.18)"; ctx.fill();
-          ctx.beginPath(); ctx.arc(p.x, p.y, 4.6, 0, Math.PI * 2); ctx.fillStyle = "#FFFFFF"; ctx.fill();
-          ctx.strokeStyle = "#7667C9"; ctx.lineWidth = 2.2; ctx.stroke();
+          ctx.beginPath(); ctx.arc(p.x, p.y, 7.2, 0, Math.PI * 2); ctx.fillStyle = `rgba(${wistRgb}, 0.22)`; ctx.fill();
+          ctx.beginPath(); ctx.arc(p.x, p.y, 4.6, 0, Math.PI * 2); ctx.fillStyle = pal.card; ctx.fill();
+          ctx.strokeStyle = pal.wisteria; ctx.lineWidth = 2.2; ctx.stroke();
         } else {
-          ctx.beginPath(); ctx.arc(p.x, p.y, 3.6, 0, Math.PI * 2); ctx.fillStyle = "#2F6FD6"; ctx.fill();
-          ctx.strokeStyle = "#FCF9F2"; ctx.lineWidth = 1.5; ctx.stroke();
+          ctx.beginPath(); ctx.arc(p.x, p.y, 3.6, 0, Math.PI * 2); ctx.fillStyle = compDotFill; ctx.fill();
+          ctx.strokeStyle = pal.bg; ctx.lineWidth = 1.5; ctx.stroke();
         }
         ctx.restore();
       }
@@ -295,62 +346,65 @@
 
     function drawScene() {
       if (!ctx || !syncSize()) return;
+      const pal = readThemePalette();
       const w = sizeCache.cssW, h = sizeCache.cssH, dpr = sizeCache.dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = "#FCF9F2"; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = pal.bg; ctx.fillRect(0, 0, w, h);
       const scene = currentScene;
       if (!scene) return;
-      if (scene.mode === "growthGraph") { drawGrowthScene(scene, w, h); return; }
+      if (scene.mode === "growthGraph") { drawGrowthScene(scene, w, h, pal); return; }
       if (scene.dim !== undefined && scene.dim !== 2) return;
 
       const b = scene.bounds || computeBounds(scene, w, h);
       const step = niceStep(Math.max(b.xMax - b.xMin, b.yMax - b.yMin), 8);
       const xStart = Math.ceil(b.xMin / step) * step, yStart = Math.ceil(b.yMin / step) * step;
+      const accentRgb = pal.isDark ? "110, 176, 255" : "78, 154, 241";
+      const matchaRgb = pal.isDark ? "106, 194, 142" : "86, 158, 116";
 
-      ctx.save(); ctx.lineWidth = 1; ctx.strokeStyle = "#EDE6D8";
+      ctx.save(); ctx.lineWidth = 1; ctx.strokeStyle = pal.grid;
       for (let gx = xStart, c = 0; gx <= b.xMax + 1e-9 && c < 60; gx += step, c++) { const [sx] = toScreen(gx, 0, b, w, h); ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, h); ctx.stroke(); }
       for (let gy = yStart, c = 0; gy <= b.yMax + 1e-9 && c < 60; gy += step, c++) { const [, sy] = toScreen(0, gy, b, w, h); ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(w, sy); ctx.stroke(); }
-      ctx.fillStyle = "rgba(191, 179, 158, 0.52)";
+      ctx.fillStyle = pal.dot;
       for (let gx = xStart - step / 2, cx = 0; gx <= b.xMax + 1e-9 && cx < 40; gx += step, cx++) {
         const [sx] = toScreen(gx, 0, b, w, h);
         for (let gy = yStart - step / 2, cy = 0; gy <= b.yMax + 1e-9 && cy < 40; gy += step, cy++) { const [, sy] = toScreen(0, gy, b, w, h); ctx.fillRect(sx - 0.75, sy - 0.75, 1.5, 1.5); }
       }
       const [ox, oy] = toScreen(0, 0, b, w, h);
-      ctx.strokeStyle = "#BFB39E"; ctx.lineWidth = 1.4;
+      ctx.strokeStyle = pal.axis; ctx.lineWidth = 1.4;
       if (ox >= 0 && ox <= w) { ctx.beginPath(); ctx.moveTo(ox, 0); ctx.lineTo(ox, h); ctx.stroke(); }
       if (oy >= 0 && oy <= h) { ctx.beginPath(); ctx.moveTo(0, oy); ctx.lineTo(w, oy); ctx.stroke(); }
-      if (ox >= 0 && ox <= w && oy >= 0 && oy <= h) { ctx.beginPath(); ctx.moveTo(ox, oy - 3.5); ctx.lineTo(ox + 3.5, oy); ctx.lineTo(ox, oy + 3.5); ctx.lineTo(ox - 3.5, oy); ctx.closePath(); ctx.fillStyle = "#FCF9F2"; ctx.fill(); ctx.strokeStyle = "#756A63"; ctx.lineWidth = 1.4; ctx.stroke(); }
+      if (ox >= 0 && ox <= w && oy >= 0 && oy <= h) { ctx.beginPath(); ctx.moveTo(ox, oy - 3.5); ctx.lineTo(ox + 3.5, oy); ctx.lineTo(ox, oy + 3.5); ctx.lineTo(ox - 3.5, oy); ctx.closePath(); ctx.fillStyle = pal.bg; ctx.fill(); ctx.strokeStyle = pal.label; ctx.lineWidth = 1.4; ctx.stroke(); }
       ctx.restore();
 
       const axisY = Math.max(16, Math.min(h - 16, oy + 12));
       for (let gx = xStart, c = 0; gx <= b.xMax + 1e-9 && c < 60; gx += step, c++) {
         if (Math.abs(gx) < 1e-9) continue;
         const [sx] = toScreen(gx, 0, b, w, h);
-        if (sx > 18 && sx < w - 18) drawHaloText(fmtTick(gx), sx, axisY, "#756A63", w, h, "center");
+        if (sx > 18 && sx < w - 18) drawHaloText(fmtTick(gx), sx, axisY, pal.label, w, h, "center", undefined, pal.bg);
       }
       const axisX = Math.max(18, Math.min(w - 18, ox - 14));
       for (let gy = yStart, c = 0; gy <= b.yMax + 1e-9 && c < 60; gy += step, c++) {
         if (Math.abs(gy) < 1e-9) continue;
         const [, sy] = toScreen(0, gy, b, w, h);
-        if (sy > 16 && sy < h - 16) drawHaloText(fmtTick(gy), axisX, sy, "#756A63", w, h, "right");
+        if (sy > 16 && sy < h - 16) drawHaloText(fmtTick(gy), axisX, sy, pal.label, w, h, "right", undefined, pal.bg);
       }
       if (scene.unitCircle) {
         const rx = Math.abs(toScreen(1, 0, b, w, h)[0] - ox), ry = Math.abs(oy - toScreen(0, 1, b, w, h)[1]);
         ctx.save(); ctx.beginPath(); ctx.ellipse(ox, oy, rx, ry, 0, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(231, 242, 254, 0.22)"; ctx.fill();
-        ctx.setLineDash([5, 4]); ctx.lineWidth = 1.4; ctx.strokeStyle = "rgba(47, 111, 214, 0.52)"; ctx.stroke(); ctx.restore();
+        ctx.fillStyle = pal.isDark ? "rgba(110, 176, 255, 0.10)" : "rgba(231, 242, 254, 0.22)"; ctx.fill();
+        ctx.setLineDash([5, 4]); ctx.lineWidth = 1.4; ctx.strokeStyle = `rgba(${accentRgb}, ${pal.isDark ? 0.55 : 0.52})`; ctx.stroke(); ctx.restore();
       }
       if (scene.parallelogram) {
         const { u, v } = scene.parallelogram, p0 = toScreen(0, 0, b, w, h), pu = toScreen(u[0], u[1], b, w, h), pv = toScreen(v[0], v[1], b, w, h), puv = toScreen(u[0] + v[0], u[1] + v[1], b, w, h);
-        ctx.save(); ctx.fillStyle = "rgba(78, 154, 241, 0.09)";
+        ctx.save(); ctx.fillStyle = `rgba(${accentRgb}, ${pal.isDark ? 0.14 : 0.09})`;
         ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(pu[0], pu[1]); ctx.lineTo(puv[0], puv[1]); ctx.lineTo(pv[0], pv[1]); ctx.closePath(); ctx.fill();
-        ctx.setLineDash([4, 4]); ctx.strokeStyle = "rgba(78, 154, 241, 0.65)"; ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]); ctx.strokeStyle = `rgba(${accentRgb}, 0.65)`; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.moveTo(pu[0], pu[1]); ctx.lineTo(puv[0], puv[1]); ctx.lineTo(pv[0], pv[1]); ctx.stroke(); ctx.restore();
       }
       if (Array.isArray(scene.headToTail)) {
         for (const seg of scene.headToTail) {
           const [sx0, sy0] = toScreen(seg.from[0], seg.from[1], b, w, h), [sx1, sy1] = toScreen(seg.to[0], seg.to[1], b, w, h);
-          drawArrow(sx0, sy0, sx1, sy1, seg.color || "#569E74", true, 2);
+          drawArrow(sx0, sy0, sx1, sy1, seg.color || pal.matcha, true, 2, pal);
         }
       }
       if (scene.angleArc) {
@@ -371,15 +425,15 @@
               const dux = (sux - ox) / sLenU, duy = (suy - oy) / sLenU, dvx = (svx - ox) / sLenV, dvy = (svy - oy) / sLenV;
               const sz = Math.max(5, Math.min(14, Math.min(sLenU, sLenV) * 0.32));
               const pUx = ox + dux * sz, pUy = oy + duy * sz, pCx = ox + (dux + dvx) * sz, pCy = oy + (duy + dvy) * sz, pVx = ox + dvx * sz, pVy = oy + dvy * sz;
-              ctx.fillStyle = "rgba(86, 158, 116, 0.18)"; ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(pUx, pUy); ctx.lineTo(pCx, pCy); ctx.lineTo(pVx, pVy); ctx.closePath(); ctx.fill();
-              ctx.strokeStyle = "#569E74"; ctx.lineWidth = 1.75; ctx.lineJoin = "miter"; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(pUx, pUy); ctx.lineTo(pCx, pCy); ctx.lineTo(pVx, pVy); ctx.stroke();
+              ctx.fillStyle = `rgba(${matchaRgb}, 0.20)`; ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(pUx, pUy); ctx.lineTo(pCx, pCy); ctx.lineTo(pVx, pVy); ctx.closePath(); ctx.fill();
+              ctx.strokeStyle = pal.matcha; ctx.lineWidth = 1.75; ctx.lineJoin = "miter"; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(pUx, pUy); ctx.lineTo(pCx, pCy); ctx.lineTo(pVx, pVy); ctx.stroke();
             } else {
               const aU = Math.atan2(suy - oy, sux - ox), aV = Math.atan2(svy - oy, svx - ox);
               let diff = aV - aU; while (diff <= -Math.PI) diff += Math.PI * 2; while (diff > Math.PI) diff -= Math.PI * 2;
               if (Math.abs(Math.abs(diff) - Math.PI) < 1e-6 && Math.abs(aU) < 1e-6) diff = -Math.PI;
               const rad = Math.max(8, Math.min(22, Math.min(sLenU, sLenV) * 0.36));
-              ctx.fillStyle = "rgba(78, 154, 241, 0.14)"; ctx.beginPath(); ctx.moveTo(ox, oy); ctx.arc(ox, oy, rad, aU, aU + diff, diff < 0); ctx.closePath(); ctx.fill();
-              ctx.strokeStyle = "#2F6FD6"; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(ox, oy, rad, aU, aU + diff, diff < 0); ctx.stroke();
+              ctx.fillStyle = `rgba(${accentRgb}, 0.16)`; ctx.beginPath(); ctx.moveTo(ox, oy); ctx.arc(ox, oy, rad, aU, aU + diff, diff < 0); ctx.closePath(); ctx.fill();
+              ctx.strokeStyle = pal.isDark ? pal.accent : pal.accentDeep; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(ox, oy, rad, aU, aU + diff, diff < 0); ctx.stroke();
             }
             ctx.restore();
           }
@@ -389,14 +443,14 @@
         /** @type {[number, number][]} */ const placed = [];
         for (const vec of scene.vectors) {
           const [sx0, sy0] = toScreen(vec.x0 || 0, vec.y0 || 0, b, w, h), [sx1, sy1] = toScreen(vec.x || 0, vec.y || 0, b, w, h);
-          drawArrow(sx0, sy0, sx1, sy1, vec.color || "#2F6FD6", Boolean(vec.dashed), 2.5);
+          drawArrow(sx0, sy0, sx1, sy1, vec.color || pal.accentDeep, Boolean(vec.dashed), 2.5, pal);
           if (vec.label) {
             const dx = sx1 - sx0, dy = sy1 - sy0, len = Math.hypot(dx, dy);
             let lx = Math.max(18, Math.min(w - 18, len < 1e-6 ? sx0 + 14 : sx1 + (-dy / len) * 12 + (dx / len) * 8));
             let ly = Math.max(16, Math.min(h - 16, len < 1e-6 ? sy0 - 12 : sy1 + (dx / len) * 12 + (dy / len) * 8));
             for (let k = 0; k < 4 && placed.some(([px, py]) => Math.hypot(lx - px, ly - py) < 17); k++) ly = ly + 16 <= h - 16 ? ly + 16 : Math.max(16, ly - 32);
             placed.push([lx, ly]);
-            drawHaloText(vec.label, lx, ly, vec.labelColor || vec.color || "#1F56B0", w, h, "center");
+            drawHaloText(vec.label, lx, ly, vec.labelColor || vec.color || pal.accentInk, w, h, "center", undefined, pal.bg);
           }
         }
       }
@@ -451,14 +505,44 @@
         return;
       }
 
-      morphFrom = { bounds: currentScene.bounds || computeBounds(currentScene, sizeCache.cssW, sizeCache.cssH), vectors: (currentScene.vectors || []).map((/** @type {any} */ v) => ({ ...v })) };
+      morphFrom = {
+        bounds: currentScene.bounds || computeBounds(currentScene, sizeCache.cssW, sizeCache.cssH),
+        vectors: (currentScene.vectors || []).map((/** @type {any} */ v) => ({ ...v })),
+        parallelogram: currentScene.parallelogram
+          ? { u: [currentScene.parallelogram.u[0], currentScene.parallelogram.u[1]], v: [currentScene.parallelogram.v[0], currentScene.parallelogram.v[1]] }
+          : null,
+        headToTail: Array.isArray(currentScene.headToTail)
+          ? currentScene.headToTail.map((/** @type {any} */ seg) => ({ from: [seg.from[0], seg.from[1]], to: [seg.to[0], seg.to[1]], color: seg.color }))
+          : []
+      };
       const toB = nextScene.bounds || computeBounds(nextScene, sizeCache.cssW, sizeCache.cssH);
       const fromMap = new Map(morphFrom.vectors.map((/** @type {any} */ v) => [v.id, v]));
       const stepFrame = (/** @type {number} */ now) => {
         const t = Math.min(1, (now - morphStart) / MORPH_MS), e = 1 - Math.pow(1 - t, 3), lerp = (a, b) => a + (b - a) * e;
+        let lerpedPara = null;
+        if (nextScene.parallelogram) {
+          const fp = morphFrom.parallelogram || { u: [0, 0], v: [0, 0] };
+          const tp = nextScene.parallelogram;
+          lerpedPara = {
+            u: [lerp(fp.u[0], tp.u[0]), lerp(fp.u[1], tp.u[1])],
+            v: [lerp(fp.v[0], tp.v[0]), lerp(fp.v[1], tp.v[1])]
+          };
+        }
+        const lerpedHeadToTail = Array.isArray(nextScene.headToTail)
+          ? nextScene.headToTail.map((/** @type {any} */ seg, /** @type {number} */ idx) => {
+            const fs = morphFrom.headToTail[idx] || { from: [0, 0], to: [0, 0] };
+            return {
+              ...seg,
+              from: [lerp(fs.from[0], seg.from[0]), lerp(fs.from[1], seg.from[1])],
+              to: [lerp(fs.to[0], seg.to[0]), lerp(fs.to[1], seg.to[1])]
+            };
+          })
+          : nextScene.headToTail;
         currentScene = {
           ...nextScene,
           bounds: { xMin: lerp(morphFrom.bounds.xMin, toB.xMin), xMax: lerp(morphFrom.bounds.xMax, toB.xMax), yMin: lerp(morphFrom.bounds.yMin, toB.yMin), yMax: lerp(morphFrom.bounds.yMax, toB.yMax) },
+          parallelogram: lerpedPara,
+          headToTail: lerpedHeadToTail,
           vectors: (nextScene.vectors || []).map((/** @type {any} */ tv) => {
             const fv = fromMap.get(tv.id) || { x0: 0, y0: 0, x: 0, y: 0 };
             return { ...tv, x0: lerp(fv.x0 || 0, tv.x0 || 0), y0: lerp(fv.y0 || 0, tv.y0 || 0), x: lerp(fv.x || 0, tv.x || 0), y: lerp(fv.y || 0, tv.y || 0) };
@@ -526,10 +610,14 @@
       }).observe(frameEl);
     }
 
+    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      window.addEventListener("lass-theme-change", () => { drawScene(); });
+    }
+
     return Object.freeze({ setScene, cancelMorph, screenToWorld, worldToScreen, setActiveYear, onTabActivate: () => { cancelMorph(true); scheduleRedraw(); } });
   }
 
-  const api = Object.freeze({ HIT_RADIUS_PX, GROWTH_PAD, niceStep, niceYearStep, fmtBalanceTick, computeGrowthBounds, growthWorldToScreen, hitTestGrowthPoints, computeBounds, createViewport });
+  const api = Object.freeze({ HIT_RADIUS_PX, GROWTH_PAD, readThemePalette, niceStep, niceYearStep, fmtBalanceTick, computeGrowthBounds, growthWorldToScreen, hitTestGrowthPoints, computeBounds, createViewport });
   if (isNode) module.exports = api;
   else { root.LASS = root.LASS || {}; root.LASS.canvas2d = api; }
 })(typeof globalThis !== "undefined" ? globalThis : window);

@@ -67,6 +67,9 @@
     const captionEl = el("div", "lass-preset-caption");
     const clearBtn = /** @type {HTMLButtonElement} */ (el("button", "lass-btn lass-btn-ghost", "Clear"));
     solveBtn.type = presetBtn.type = clearBtn.type = "button";
+    solveBtn.dataset.sfx = "custom";
+    presetBtn.dataset.sfx = "custom";
+    clearBtn.dataset.sfx = "custom";
     if (opts.onSolve) solveBtn.addEventListener("click", opts.onSolve);
     if (opts.onPreset) presetBtn.addEventListener("click", opts.onPreset);
     if (opts.onClear) clearBtn.addEventListener("click", opts.onClear);
@@ -90,6 +93,8 @@
     let cols = clampInt(opts.cols || (opts.initialValues && opts.initialValues[0] ? opts.initialValues[0].length : rows), MIN_DIM, MAX_DIM);
     if (opts.lockSquare) cols = rows;
 
+    /** @type {HTMLElement[][]} */
+    let cells = [];
     /** @type {HTMLInputElement[][]} */
     let inputs = [];
     /** @type {number[]} */
@@ -154,36 +159,95 @@
       }
     }
 
-    /** @param {string[][]} values @param {boolean} fade */
-    function rebuildDOM(values, fade) {
+    /** @param {number} r @param {number} c @param {string} val @param {boolean} animateEnter */
+    function createCellNode(r, c, val, animateEnter) {
+      const motion = getMotion();
+      const cell = el("div", "lass-cell");
+      if (motion) motion.placeCell(cell, r, c);
+      else {
+        cell.style.gridRow = String(r + 1);
+        cell.style.gridColumn = String(c + 1);
+        cell.dataset.row = String(r);
+        cell.dataset.col = String(c);
+      }
+      cell.dataset.value = val;
+      const inp = /** @type {HTMLInputElement} */ (el("input", "lass-cell-input"));
+      inp.type = "text"; inp.inputMode = "text"; inp.autocomplete = "off"; inp.spellcheck = false;
+      inp.dataset.row = String(r); inp.dataset.col = String(c);
+      inp.setAttribute("aria-label", `${matrixLabel} row ${r + 1} column ${c + 1}`);
+      inp.value = val;
+      cell.appendChild(inp);
+      if (animateEnter && (!motion || !motion.prefersReducedMotion())) {
+        cell.classList.add("is-entering");
+        let cleared = false;
+        const doneEnter = () => {
+          if (cleared) return;
+          cleared = true;
+          cell.classList.remove("is-entering");
+          cell.removeEventListener("animationend", onEnd);
+        };
+        const onEnd = (/** @type {AnimationEvent} */ e) => { if (e.target === cell) doneEnter(); };
+        cell.addEventListener("animationend", onEnd);
+        setTimeout(doneEnter, 220);
+      }
+      return { cell, inp };
+    }
+
+    /** Zero-blink in-place diff-patch resize: keeps all surviving <input> nodes mounted untouched. @param {string[][]} values @param {boolean} animateEnter */
+    function patchGrid(values, animateEnter) {
       const motion = getMotion();
       if (motion) motion.cancel(gridEl);
-      rows = values.length;
-      cols = values[0].length;
-      rowStepper.setValue(rows, true);
-      if (colStepper) colStepper.setValue(cols, true);
-      gridEl.replaceChildren();
-      inputs = Array.from({ length: rows }, () => new Array(cols));
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-          const cell = el("div", "lass-cell");
-          if (motion) motion.placeCell(cell, r, c);
-          else { cell.style.gridRow = String(r + 1); cell.style.gridColumn = String(c + 1); }
-          const inp = /** @type {HTMLInputElement} */ (el("input", "lass-cell-input"));
-          inp.type = "text"; inp.inputMode = "text"; inp.autocomplete = "off"; inp.spellcheck = false;
-          inp.dataset.row = String(r); inp.dataset.col = String(c);
-          inp.setAttribute("aria-label", `${matrixLabel} row ${r + 1} column ${c + 1}`);
-          inp.value = values[r][c];
-          cell.appendChild(inp); gridEl.appendChild(cell);
-          inputs[r][c] = inp;
+      const oldRows = cells.length;
+      const oldCols = oldRows > 0 ? cells[0].length : 0;
+      const targetR = values.length;
+      const targetC = values[0].length;
+
+      for (let r = 0; r < oldRows; r++) {
+        for (let c = 0; c < oldCols; c++) {
+          if ((r >= targetR || c >= targetC) && cells[r] && cells[r][c]) {
+            cells[r][c].remove();
+          }
         }
       }
-      syncColWidths(true);
-      if (fade && (!motion || !motion.prefersReducedMotion())) {
-        bracketEl.classList.remove("lass-resize-fade");
-        void bracketEl.offsetWidth;
-        bracketEl.classList.add("lass-resize-fade");
+
+      /** @type {HTMLElement[][]} */
+      const nextCells = Array.from({ length: targetR }, () => new Array(targetC));
+      /** @type {HTMLInputElement[][]} */
+      const nextInputs = Array.from({ length: targetR }, () => new Array(targetC));
+
+      for (let r = 0; r < targetR; r++) {
+        for (let c = 0; c < targetC; c++) {
+          const val = values[r][c];
+          if (r < oldRows && c < oldCols && cells[r] && cells[r][c] && inputs[r] && inputs[r][c]) {
+            const cell = cells[r][c];
+            const inp = inputs[r][c];
+            if (motion) motion.placeCell(cell, r, c);
+            else {
+              cell.style.gridRow = String(r + 1);
+              cell.style.gridColumn = String(c + 1);
+              cell.dataset.row = String(r);
+              cell.dataset.col = String(c);
+            }
+            if (inp.value !== val) inp.value = val;
+            cell.dataset.value = inp.value;
+            nextCells[r][c] = cell;
+            nextInputs[r][c] = inp;
+          } else {
+            const created = createCellNode(r, c, val, Boolean(animateEnter && oldRows > 0));
+            gridEl.appendChild(created.cell);
+            nextCells[r][c] = created.cell;
+            nextInputs[r][c] = created.inp;
+          }
+        }
       }
+
+      rows = targetR;
+      cols = targetC;
+      cells = nextCells;
+      inputs = nextInputs;
+      rowStepper.setValue(rows, true);
+      if (colStepper) colStepper.setValue(cols, true);
+      syncColWidths(true);
     }
 
     /** @param {number} nextR @param {number} nextC @param {{ animate?: boolean, triggerEdit?: boolean }} [cfg] */
@@ -192,9 +256,9 @@
       const targetC = opts.lockSquare ? targetR : clampInt(nextC, MIN_DIM, MAX_DIM);
       if (targetR === rows && targetC === cols && inputs.length === rows) return;
       const nextVals = Array.from({ length: targetR }, (_, r) =>
-        Array.from({ length: targetC }, (__, c) => (r < inputs.length && c < (inputs[0] ? inputs[0].length : 0) ? inputs[r][c].value.trim() || "0" : "0"))
+        Array.from({ length: targetC }, (__, c) => (r < inputs.length && c < (inputs[0] ? inputs[0].length : 0) ? inputs[r][c].value : "0"))
       );
-      rebuildDOM(nextVals, Boolean(!cfg || cfg.animate !== false));
+      patchGrid(nextVals, Boolean(!cfg || cfg.animate !== false));
       if (cfg && cfg.triggerEdit) notifyEdit();
     }
 
@@ -217,17 +281,31 @@
           motion.spinGrid(gridEl, nextVals, { shrinkAfterSpin: true, onSettled: () => { liveChars = motion.computeColChars(nextVals); } });
         } else {
           if (motion) motion.cancel(gridEl);
-          for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) inputs[r][c].value = nextVals[r][c];
+          for (let r = 0; r < nr; r++) for (let c = 0; c < nc; c++) { inputs[r][c].value = nextVals[r][c]; if (cells[r] && cells[r][c]) cells[r][c].dataset.value = nextVals[r][c]; }
           syncColWidths(true);
         }
       } else {
-        rebuildDOM(nextVals, animate);
+        patchGrid(nextVals, animate);
       }
     }
 
-    /** @param {{ animate?: boolean }} [cfg] */
+    /** @param {{ animate?: boolean, silentSfx?: boolean }} [cfg] */
     function clear(cfg) {
-      setMatrix(Array.from({ length: rows }, () => Array.from({ length: cols }, () => "0")), cfg);
+      const zeroVals = Array.from({ length: rows }, () => Array.from({ length: cols }, () => "0"));
+      clearErrors();
+      const motion = getMotion();
+      const instant = Boolean(cfg && cfg.animate === false);
+      if (motion && typeof motion.waveClear === "function") {
+        motion.waveClear(gridEl, zeroVals, {
+          shrinkAfterSpin: true,
+          instant,
+          silentSfx: Boolean(cfg && cfg.silentSfx),
+          onSettled: () => { liveChars = motion.computeColChars(zeroVals); }
+        });
+      } else {
+        for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { inputs[r][c].value = "0"; if (cells[r] && cells[r][c]) cells[r][c].dataset.value = "0"; }
+        syncColWidths(true);
+      }
     }
 
     /** @param {{ parse: (s: string) => any }} parserMod */
@@ -272,7 +350,7 @@
     const seed = Array.from({ length: rows }, (_, r) =>
       Array.from({ length: cols }, (__, c) => String((opts.initialValues && opts.initialValues[r] && opts.initialValues[r][c]) ?? "0"))
     );
-    rebuildDOM(seed, false);
+    patchGrid(seed, false);
 
     let rootEl = editorEl, rail = null;
     if (opts.withControls) {

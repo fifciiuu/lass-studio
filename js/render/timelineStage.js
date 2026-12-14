@@ -23,9 +23,14 @@
     return root.LASS && root.LASS.stepRenderer ? root.LASS.stepRenderer : null;
   }
 
+  /** @returns {any} */
+  function getSfx() {
+    return root.LASS && root.LASS.sfx ? root.LASS.sfx : null;
+  }
+
   /**
    * Build a pure inline SVG icon element (zero text inside, aria-hidden="true").
-   * @param {"prev" | "play" | "pause" | "next" | "skip"} kind
+   * @param {"prev" | "play" | "pause" | "replay" | "next" | "skip"} kind
    * @returns {SVGSVGElement}
    */
   function createTransportIcon(kind) {
@@ -62,6 +67,8 @@
       addPath("M5 3.5L12.25 8L5 12.5V3.5Z", true);
     } else if (kind === "pause") {
       addPath("M5.25 3.5V12.5M10.75 3.5V12.5", false);
+    } else if (kind === "replay") {
+      addPath("M12.5 8A4.5 4.5 0 1 1 11.18 4.82M12.5 3.25V5.75H10", false);
     } else if (kind === "skip") {
       addPath("M3.5 3.75L8.25 8L3.5 12.25M8.25 3.75L12.5 8L8.25 12.25M13 3.75V12.25", false);
     }
@@ -70,7 +77,7 @@
 
   /**
    * Build an SVG-only transport button with aria-label (strictly zero text, zero title attribute).
-   * @param {"prev" | "play" | "pause" | "next" | "skip"} iconKind
+   * @param {"prev" | "play" | "pause" | "replay" | "next" | "skip"} iconKind
    * @param {string} ariaLabel
    * @param {string} extraClass
    * @returns {HTMLButtonElement}
@@ -79,9 +86,28 @@
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = `lass-transport-btn ${extraClass}`.trim();
+    btn.dataset.sfx = "custom";
     btn.setAttribute("aria-label", ariaLabel);
     btn.appendChild(createTransportIcon(iconKind));
     return btn;
+  }
+
+  /** Build the inline checkmark SVG for the Honey-Gold "Solved" completion stamp. @returns {SVGSVGElement} */
+  function createSolvedCheckIcon() {
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("width", "12");
+    svg.setAttribute("height", "12");
+    svg.setAttribute("viewBox", "0 0 12 12");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("aria-hidden", "true");
+    const p = document.createElementNS(SVG_NS, "path");
+    p.setAttribute("d", "M2.25 6.25L4.75 8.75L9.75 3.5");
+    p.setAttribute("stroke", "currentColor");
+    p.setAttribute("stroke-width", "1.9");
+    p.setAttribute("stroke-linecap", "round");
+    p.setAttribute("stroke-linejoin", "round");
+    svg.appendChild(p);
+    return svg;
   }
 
   /**
@@ -148,10 +174,12 @@
     let hasReachedFinal = false;
     let isStale = false;
     let playToken = 0;
-    /** @type {"play" | "pause" | null} */
+    /** @type {"play" | "pause" | "replay" | null} */
     let lastPlayIconKind = null;
     /** @type {ReturnType<typeof setTimeout> | null} */
     let dwellTimer = null;
+    /** @type {number | null} */
+    let replayRafId = null;
     /** @type {number[]} */
     let globalColChars = [];
     /** @type {HTMLElement | null} */
@@ -179,6 +207,7 @@
     const stageTabBtn = document.createElement("button");
     stageTabBtn.type = "button";
     stageTabBtn.className = "lass-pill is-active";
+    stageTabBtn.dataset.sfx = "custom";
     stageTabBtn.setAttribute("role", "tab");
     stageTabBtn.setAttribute("aria-selected", "true");
     stageTabBtn.textContent = "Stage View";
@@ -186,6 +215,7 @@
     const proofTabBtn = document.createElement("button");
     proofTabBtn.type = "button";
     proofTabBtn.className = "lass-pill";
+    proofTabBtn.dataset.sfx = "custom";
     proofTabBtn.setAttribute("role", "tab");
     proofTabBtn.setAttribute("aria-selected", "false");
     proofTabBtn.textContent = "Full Proof";
@@ -208,9 +238,17 @@
     const viewportEl = document.createElement("div");
     viewportEl.className = "lass-stage-viewport";
 
+    const completeStampEl = document.createElement("div");
+    completeStampEl.className = "lass-stage-complete-stamp";
+    completeStampEl.setAttribute("aria-live", "polite");
+    completeStampEl.hidden = true;
+    const stampLabelEl = document.createElement("span");
+    stampLabelEl.textContent = "Solved";
+    completeStampEl.append(createSolvedCheckIcon(), stampLabelEl);
+
     const matrixScrollEl = document.createElement("div");
     matrixScrollEl.className = "lass-matrix-scroll lass-stage-matrix-scroll";
-    viewportEl.appendChild(matrixScrollEl);
+    viewportEl.append(completeStampEl, matrixScrollEl);
 
     const noteEl = document.createElement("div");
     noteEl.className = "lass-stage-note";
@@ -282,13 +320,48 @@
     }
 
     function updatePlayButtonIcon() {
-      const nextKind = isAutoPlaying ? "pause" : "play";
+      const isAtEnd = !isAutoPlaying && steps.length > 1 && currentStepIndex >= steps.length - 1;
+      const nextKind = isAutoPlaying ? "pause" : (isAtEnd ? "replay" : "play");
       if (lastPlayIconKind !== nextKind) {
         lastPlayIconKind = nextKind;
         playBtn.replaceChildren(createTransportIcon(nextKind));
       }
-      playBtn.setAttribute("aria-label", isAutoPlaying ? "Pause playback" : "Play steps");
+      playBtn.setAttribute("aria-label", isAutoPlaying ? "Pause playback" : (isAtEnd ? "Replay steps from start" : "Play steps"));
       playBtn.classList.toggle("is-playing", isAutoPlaying);
+      playBtn.classList.toggle("is-replay", isAtEnd);
+    }
+
+    /**
+     * Sync Honey-Gold Completion Aura + "Solved" stamp on solved final steps, keeping coral-berry CONTRADICTION distinct.
+     * @param {TimelineStep | null} step
+     * @param {boolean} isFinal
+     * @param {boolean} playSound
+     */
+    function syncCompletionAura(step, isFinal, playSound) {
+      const isContradiction = Boolean(step && step.opType === "CONTRADICTION");
+      const isSolvedFinal = Boolean(
+        isFinal &&
+        step &&
+        step.opType === "RESULT" &&
+        (!step.culpritRows || step.culpritRows.length === 0) &&
+        (!step.culpritCols || step.culpritCols.length === 0)
+      );
+      viewportEl.classList.toggle("is-complete", isSolvedFinal);
+      viewportEl.classList.toggle("is-contradiction", isContradiction);
+      completeStampEl.hidden = !isSolvedFinal;
+      if (liveWrapEl && typeof liveWrapEl.querySelectorAll === "function") {
+        const brackets = liveWrapEl.querySelectorAll(".lass-stage-bracket, .lass-det-bracket");
+        for (let i = 0; i < brackets.length; i++) {
+          brackets[i].classList.toggle("lass-bracket-complete", isSolvedFinal);
+        }
+      }
+      if (playSound) {
+        const sfx = getSfx();
+        if (sfx) {
+          if (isSolvedFinal && typeof sfx.complete === "function") sfx.complete();
+          else if (isContradiction && typeof sfx.error === "function") sfx.error();
+        }
+      }
     }
 
     function syncControls() {
@@ -321,8 +394,8 @@
       prevBtn.disabled = locked || atStart;
       nextBtn.disabled = locked || atEnd;
       skipBtn.disabled = locked || atEnd;
-      // Non-deadlocking lock: Pause remains permanently clickable during autoplay
-      playBtn.disabled = isAutoPlaying ? false : (isAnimating || atEnd);
+      // Non-deadlocking lock: Pause remains clickable during autoplay, and Replay stays active at Final Step
+      playBtn.disabled = isAutoPlaying ? false : isAnimating;
     }
 
     function updateStepHeaderAndNote(step, index) {
@@ -456,6 +529,10 @@
         clearTimeout(dwellTimer);
         dwellTimer = null;
       }
+      if (replayRafId !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(replayRafId);
+        replayRafId = null;
+      }
       isAutoPlaying = false;
       isAnimating = false;
       const motion = getMotion();
@@ -466,7 +543,7 @@
     /**
      * Transition live Stage View grid from currentStepIndex to targetIdx.
      * @param {number} targetIdx
-     * @param {{ instant?: boolean, forceSpin?: boolean, token?: number, onComplete?: () => void }} [cfg]
+     * @param {{ instant?: boolean, forceSpin?: boolean, silentSfx?: boolean, token?: number, onComplete?: () => void }} [cfg]
      */
     function transitionTo(targetIdx, cfg) {
       if (steps.length === 0) return;
@@ -478,11 +555,13 @@
       const motion = getMotion();
 
       currentStepIndex = clamped;
-      if (currentStepIndex >= steps.length - 1) hasReachedFinal = true;
+      const isFinal = steps.length > 0 && currentStepIndex >= steps.length - 1;
+      if (isFinal) hasReachedFinal = true;
 
       if (!liveGridEl) {
         mountLiveMatrix(nextStep);
         updateStepHeaderAndNote(nextStep, clamped);
+        syncCompletionAura(nextStep, isFinal, !optsRun.silentSfx && clamped !== prevIdx);
         syncControls();
         notifyStepChange();
         if (typeof optsRun.onComplete === "function") optsRun.onComplete();
@@ -513,6 +592,7 @@
             highlightChanged: false
           });
         }
+        syncCompletionAura(nextStep, isFinal, !optsRun.silentSfx && clamped !== prevIdx);
         syncControls();
         notifyStepChange();
         if (typeof optsRun.onComplete === "function") optsRun.onComplete();
@@ -533,7 +613,8 @@
         return;
       }
 
-      // Clear stale culprit and diagonal highlights before animated transition
+      // Clear stale culprit, diagonal highlights, and completion aura before animated transition
+      syncCompletionAura(null, false, false);
       if (renderer && liveGridEl) {
         renderer.applyCellHighlights(liveGridEl, {
           culpritRows: [],
@@ -630,11 +711,20 @@
         if (steps[currentStepIndex]) {
           mountLiveMatrix(steps[currentStepIndex]);
           updateStepHeaderAndNote(steps[currentStepIndex], currentStepIndex);
+          syncCompletionAura(steps[currentStepIndex], currentStepIndex >= steps.length - 1, false);
+        } else {
+          syncCompletionAura(null, false, false);
         }
         syncControls();
       } else {
         renderFullProof();
       }
+      const enterPane = isStage ? stagePaneEl : proofPaneEl;
+      enterPane.classList.remove("lass-subtab-enter");
+      void enterPane.offsetWidth;
+      enterPane.classList.add("lass-subtab-enter");
+      const sfx = getSfx();
+      if (sfx && typeof sfx.tab === "function") sfx.tab();
       notifyStepChange();
     }
 
@@ -658,11 +748,13 @@
       if (steps.length > 0) {
         mountLiveMatrix(steps[currentStepIndex]);
         updateStepHeaderAndNote(steps[currentStepIndex], currentStepIndex);
+        syncCompletionAura(steps[currentStepIndex], currentStepIndex >= steps.length - 1, false);
       } else {
         matrixScrollEl.replaceChildren();
         liveGridEl = null;
         liveWrapEl = null;
         updateStepHeaderAndNote(null, 0);
+        syncCompletionAura(null, false, false);
       }
       if (viewMode === "proof") renderFullProof();
       syncControls();
@@ -691,22 +783,44 @@
 
     prevBtn.addEventListener("click", () => {
       if (isAnimating || isAutoPlaying || currentStepIndex <= 0) return;
+      const sfx = getSfx();
+      if (sfx && typeof sfx.tick === "function") sfx.tick();
       const token = ++playToken;
       transitionTo(currentStepIndex - 1, { token });
     });
 
     nextBtn.addEventListener("click", () => {
       if (isAnimating || isAutoPlaying || currentStepIndex >= steps.length - 1) return;
+      const sfx = getSfx();
+      if (sfx && typeof sfx.tick === "function") sfx.tick();
       const token = ++playToken;
       stepForward(token);
     });
 
     playBtn.addEventListener("click", () => {
+      const sfx = getSfx();
       if (isAutoPlaying) {
+        if (sfx && typeof sfx.click === "function") sfx.click();
         stopStage();
         return;
       }
-      if (isAnimating || steps.length <= 1 || currentStepIndex >= steps.length - 1) return;
+      if (isAnimating || steps.length <= 1) return;
+      if (sfx && typeof sfx.click === "function") sfx.click();
+      // Replay mode at Final Step: cleanly reset to Step 0 and play forward
+      if (currentStepIndex >= steps.length - 1) {
+        const token = ++playToken;
+        transitionTo(0, { instant: true, silentSfx: true, token });
+        isAutoPlaying = true;
+        syncControls();
+        const kickoff = () => {
+          replayRafId = null;
+          if (token !== playToken || !isAutoPlaying) return;
+          runAutoStep(token);
+        };
+        if (typeof requestAnimationFrame === "function") replayRafId = requestAnimationFrame(kickoff);
+        else kickoff();
+        return;
+      }
       isAutoPlaying = true;
       const token = ++playToken;
       syncControls();
@@ -715,6 +829,8 @@
 
     skipBtn.addEventListener("click", () => {
       if (isAnimating || isAutoPlaying || steps.length <= 1 || currentStepIndex >= steps.length - 1) return;
+      const sfx = getSfx();
+      if (sfx && typeof sfx.tick === "function") sfx.tick();
       hasReachedFinal = true;
       notifyDockDim();
       const token = ++playToken;
@@ -731,6 +847,11 @@
         : currentStepIndex;
       if (event && event.type === "change" && target === currentStepIndex && !isAutoPlaying && !isAnimating) {
         return;
+      }
+      const prevStep = currentStepIndex;
+      if (target !== prevStep) {
+        const sfx = getSfx();
+        if (sfx && typeof sfx.tick === "function") sfx.tick();
       }
       currentStepIndex = target;
       stopStage();

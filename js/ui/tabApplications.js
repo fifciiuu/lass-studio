@@ -39,6 +39,20 @@
     return svg;
   }
 
+  /** Build a pure inline SVG chevron icon for the clickable Custom Years summary badge. @returns {SVGSVGElement} */
+  function createChevronIcon() {
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("class", "lass-custom-years-chevron");
+    svg.setAttribute("width", "12"); svg.setAttribute("height", "12");
+    svg.setAttribute("viewBox", "0 0 12 12"); svg.setAttribute("fill", "none"); svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", "M3 4.5L6 7.5L9 4.5");
+    path.setAttribute("stroke", "currentColor"); path.setAttribute("stroke-width", "1.65");
+    path.setAttribute("stroke-linecap", "round"); path.setAttribute("stroke-linejoin", "round");
+    svg.appendChild(path);
+    return svg;
+  }
+
   /** Build a standard text input strictly conforming to SPEC (NEVER type="number"). @param {string} id @param {string} ariaLabel @param {string} cls */
   function createTextInput(id, ariaLabel, cls) {
     const inp = /** @type {HTMLInputElement} */ (el("input", cls));
@@ -58,16 +72,20 @@
     return neg ? `\u2212${joined}` : joined;
   }
 
-  /** Render formatted 2-decimal balance + guarded <= 14-char exact rational chip via formatExactDisplay(). @param {HTMLElement} container @param {any} displayObj */
+  /** Render formatted 2-decimal balance + guarded <= 14-char exact rational chip via formatExactDisplay() with adaptive big-number scaling. @param {HTMLElement} container @param {any} displayObj */
   function renderGuardedAmount(container, displayObj) {
     container.replaceChildren();
-    container.appendChild(el("span", "lass-apps-dec-val", formatDecimalWithCommas(displayObj.decimal)));
+    const formatted = formatDecimalWithCommas(displayObj.decimal);
+    const decEl = el("span", "lass-apps-dec-val", formatted);
+    if (formatted.length >= 20) decEl.classList.add("is-num-ultra");
+    else if (formatted.length >= 14) decEl.classList.add("is-num-compact");
+    container.appendChild(decEl);
     if (displayObj.showExact && displayObj.exact !== null) {
       container.appendChild(el("span", "lass-apps-exact-chip", `Exact: ${String(displayObj.exact).replace(/-/g, "\u2212")}`));
     }
   }
 
-  let initialized = false, compareSimple = true, presetIndex = 0, isStale = false, popoverToken = 0;
+  let initialized = false, compareSimple = true, presetIndex = 0, isStale = false, popoverToken = 0, overridesListOpen = false;
   /** @type {any} */ let viewport = null, currentSim = null;
   let committedParams = { P_0: "5000", rPct: "6", D: "1200", Delta: "0", N: "10" };
   /** @type {Record<string, string>} */ let overrides = {};
@@ -144,9 +162,109 @@
     if (year >= 1 && dom.popDepositInput) { dom.popDepositInput.focus({ preventScroll: true }); dom.popDepositInput.select(); }
   }
 
+  /** Close Custom Years summary popover strictly via .is-open (zero [hidden], zero getBoundingClientRect). @param {boolean} [silent=false] */
+  function closeOverridesPopover(silent = false) {
+    const wasOpen = overridesListOpen;
+    overridesListOpen = false;
+    if (dom.overridesPopover) {
+      dom.overridesPopover.classList.remove("is-open");
+      dom.overridesPopover.setAttribute("aria-hidden", "true");
+    }
+    if (dom.customYearsBtn) dom.customYearsBtn.setAttribute("aria-expanded", "false");
+    if (wasOpen && !silent && getLass().sfx) getLass().sfx.popover(false);
+  }
+
+  /** Populate sorted overridden year rows inside singleton .lass-overrides-popover. */
+  function renderOverridesPopoverRows() {
+    if (!dom.overridesList || !currentSim) return;
+    dom.overridesList.replaceChildren();
+    const sortedYears = Object.keys(overrides)
+      .map((k) => Number(k))
+      .filter((yr) => Number.isInteger(yr) && yr >= 1 && currentSim.years[yr])
+      .sort((a, b) => a - b);
+    if (sortedYears.length === 0) {
+      closeOverridesPopover(true);
+      return;
+    }
+    for (const yrNum of sortedYears) {
+      const yr = currentSim.years[yrNum];
+      const row = el("div", "lass-override-row");
+      const jumpBtn = /** @type {HTMLButtonElement} */ (el("button", "lass-override-jump lass-clickable"));
+      jumpBtn.type = "button";
+      jumpBtn.dataset.sfx = "custom";
+      const mainLine = el("span", "lass-override-main", `Year ${yrNum}`);
+      const amtLine = el("span", "lass-override-amt", formatDecimalWithCommas(yr.display.deposit.decimal));
+      const baseLine = el("span", "lass-override-base", `Base ${formatDecimalWithCommas(yr.display.baseDeposit.decimal)}`);
+      const textWrap = el("span", "lass-override-meta");
+      textWrap.append(mainLine, baseLine);
+      jumpBtn.append(textWrap, amtLine);
+      jumpBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        closeOverridesPopover(true);
+        openPopoverForYear(yrNum);
+      });
+
+      const removeBtn = /** @type {HTMLButtonElement} */ (el("button", "lass-override-remove lass-clickable"));
+      removeBtn.type = "button";
+      removeBtn.dataset.sfx = "custom";
+      removeBtn.setAttribute("aria-label", `Reset Year ${yrNum} deposit`);
+      removeBtn.appendChild(createCloseIcon());
+      removeBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        delete overrides[String(yrNum)];
+        if (getLass().sfx) getLass().sfx.click();
+        rerunCommittedWithOverrides();
+      });
+
+      row.append(jumpBtn, removeBtn);
+      dom.overridesList.appendChild(row);
+    }
+  }
+
+  function openOverridesPopover() {
+    if (!dom.overridesPopover || !currentSim || currentSim.summary.overrideCount === 0) return;
+    closePopover(true);
+    renderOverridesPopoverRows();
+    overridesListOpen = true;
+    dom.overridesPopover.classList.add("is-open");
+    dom.overridesPopover.setAttribute("aria-hidden", "false");
+    if (dom.customYearsBtn) dom.customYearsBtn.setAttribute("aria-expanded", "true");
+    if (getLass().sfx) getLass().sfx.popover(true);
+  }
+
+  function toggleOverridesPopover() {
+    if (overridesListOpen) closeOverridesPopover(false);
+    else openOverridesPopover();
+  }
+
+  /** Build singleton .lass-overrides-popover mounted on graphCard (zero [hidden], zero getBoundingClientRect). */
+  function buildOverridesPopover() {
+    const pop = /** @type {HTMLDivElement} */ (el("div", "lass-overrides-popover"));
+    pop.setAttribute("role", "dialog");
+    pop.setAttribute("aria-label", "Custom Year Deposits");
+    pop.setAttribute("aria-hidden", "true");
+    pop.addEventListener("click", (e) => e.stopPropagation());
+    pop.addEventListener("pointerdown", (e) => e.stopPropagation());
+
+    const head = el("div", "lass-popover-head");
+    head.appendChild(el("span", "lass-popover-title", "Custom Year Deposits"));
+    const closeBtn = /** @type {HTMLButtonElement} */ (el("button", "lass-popover-close lass-clickable"));
+    closeBtn.type = "button";
+    closeBtn.dataset.sfx = "custom";
+    closeBtn.setAttribute("aria-label", "Close custom years list");
+    closeBtn.appendChild(createCloseIcon());
+    closeBtn.addEventListener("click", (e) => { e.stopPropagation(); closeOverridesPopover(false); });
+    head.appendChild(closeBtn);
+
+    dom.overridesList = el("div", "lass-overrides-list");
+    pop.append(head, dom.overridesList);
+    return pop;
+  }
+
   /** Open or rapidly switch singleton popover guarded by monotonic popoverToken (90ms fade-out -> reposition -> 160ms fade-in). @param {number} year */
   function openPopoverForYear(year) {
     if (!dom.popover || !currentSim || year < 0 || year > currentSim.params.N) return;
+    closeOverridesPopover(true);
     if (openYear === year && dom.popover.classList.contains("is-open") && !dom.popover.classList.contains("is-switching")) {
       focusDepositIfEditable(year); return;
     }
@@ -190,8 +308,23 @@
     if (!dom.graphMeta || !currentSim) return;
     dom.graphMeta.replaceChildren(el("span", "lass-badge lass-badge-neutral", `Years 0\u2013${currentSim.params.N}`));
     const ovCount = currentSim.summary.overrideCount;
+    dom.customYearsBtn = null;
     if (ovCount > 0) {
-      dom.graphMeta.appendChild(el("span", "lass-badge lass-badge-wisteria", ovCount === 1 ? "1 custom year" : `${ovCount} custom years`));
+      const btn = /** @type {HTMLButtonElement} */ (el("button", "lass-badge lass-badge-wisteria lass-custom-years-btn lass-clickable"));
+      btn.type = "button";
+      btn.dataset.sfx = "custom";
+      btn.setAttribute("aria-haspopup", "dialog");
+      btn.setAttribute("aria-expanded", String(overridesListOpen));
+      btn.append(el("span", "", ovCount === 1 ? "1 custom year" : `${ovCount} custom years`), createChevronIcon());
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        toggleOverridesPopover();
+      });
+      dom.customYearsBtn = btn;
+      dom.graphMeta.appendChild(btn);
+      if (overridesListOpen) renderOverridesPopoverRows();
+    } else if (overridesListOpen) {
+      closeOverridesPopover(true);
     }
     if (dom.simpleLegend) dom.simpleLegend.hidden = !compareSimple;
     if (dom.resetCustomBtn) dom.resetCustomBtn.hidden = Object.keys(overrides).length === 0;
@@ -429,6 +562,7 @@
     presetIndex = ((idx % count) + count) % count;
     const preset = presets.getPreset("applications", presetIndex);
     closePopover(true);
+    closeOverridesPopover(true);
     for (const k of ["P_0", "rPct", "D", "Delta", "N"]) fieldInputs[k].value = String(preset[k]);
     /** @type {Record<string, string>} */ const nextOv = {};
     if (preset.overrides && typeof preset.overrides === "object") {
@@ -442,14 +576,31 @@
     runSimulationFromInputs({ animate, pulse: animate });
   }
 
-  /** Clear resets P_0=0, rPct=0, D=0, Delta=0, wipes overrides={}, keeps N=10 (never N=0), and closes popover. */
+  /** Clear resets P_0=0, rPct=0, D=0, Delta=0, wipes overrides={}, keeps N=10 (never N=0), and closes popovers via diagonal waveClear. */
   function handleClear() {
     closePopover(true);
-    fieldInputs.P_0.value = "0"; fieldInputs.rPct.value = "0"; fieldInputs.D.value = "0";
-    fieldInputs.Delta.value = "0"; fieldInputs.N.value = DEFAULT_CLEAR_N;
+    closeOverridesPopover(true);
     overrides = {};
     if (dom.presetCaption) dom.presetCaption.textContent = "Cleared";
-    runSimulationFromInputs({ animate: true, pulse: true });
+    const motion = getLass().matrixMotion;
+    const targets = [
+      { el: fieldInputs.P_0, r: 0, c: 0, nextVal: "0" },
+      { el: fieldInputs.rPct, r: 0, c: 1, nextVal: "0" },
+      { el: fieldInputs.D, r: 1, c: 0, nextVal: "0" },
+      { el: fieldInputs.Delta, r: 1, c: 1, nextVal: "0" },
+      { el: fieldInputs.N, r: 2, c: 0, nextVal: DEFAULT_CLEAR_N }
+    ];
+    if (motion && typeof motion.waveClear === "function" && dom.fieldsGrid) {
+      motion.waveClear(dom.fieldsGrid, [["0", "0"], ["0", "0"], [DEFAULT_CLEAR_N]], {
+        targets,
+        silentSfx: true,
+        onSettled: () => { runSimulationFromInputs({ animate: true, pulse: true }); }
+      });
+    } else {
+      fieldInputs.P_0.value = "0"; fieldInputs.rPct.value = "0"; fieldInputs.D.value = "0";
+      fieldInputs.Delta.value = "0"; fieldInputs.N.value = DEFAULT_CLEAR_N;
+      runSimulationFromInputs({ animate: true, pulse: true });
+    }
   }
 
   /** Build ONE singleton .lass-point-popover inside .lass-canvas-frame with strict cursor isolation. */
@@ -540,11 +691,12 @@
 
     dom.resetCustomBtn = /** @type {HTMLButtonElement} */ (el("button", "lass-btn lass-btn-secondary lass-apps-reset-btn", "Reset Custom Years"));
     dom.resetCustomBtn.type = "button"; dom.resetCustomBtn.hidden = true;
-    dom.resetCustomBtn.addEventListener("click", () => { closePopover(true); overrides = {}; rerunCommittedWithOverrides(); });
+    dom.resetCustomBtn.addEventListener("click", () => { closePopover(true); closeOverridesPopover(true); overrides = {}; rerunCommittedWithOverrides(); });
     ctrlCol.append(solveBtn, presetGroup, clearBtn, dom.resetCustomBtn);
 
     const fieldsArea = el("div", "lass-apps-inputs-area");
     const fieldsGrid = el("div", "lass-apps-fields");
+    dom.fieldsGrid = fieldsGrid;
     const fieldSpecs = [
       { key: "P_0", id: "lass-app-p0", title: "Initial Principal", sym: "P", sub: "0", unit: "0 to 100M" },
       { key: "rPct", id: "lass-app-rpct", title: "Annual Rate", sym: "r", sub: null, unit: "0% to 50%" },
@@ -600,7 +752,7 @@
     leftCol.append(inputCard, dom.dockCard);
 
     const rightCol = el("div", "lass-apps-col");
-    const graphCard = el("section", "lass-card lass-canvas-card");
+    const graphCard = el("section", "lass-card lass-canvas-card lass-apps-graph-card");
     const graphHead = el("div", "lass-card-header");
     dom.graphMeta = el("div", "lass-badge-row");
     graphHead.append(el("h2", "lass-card-heading", "Growth Graph"), dom.graphMeta);
@@ -610,6 +762,7 @@
     canvas.setAttribute("aria-label", "Compound and Simple Interest Growth Graph");
     dom.popover = buildSingletonPopover();
     dom.canvasFrame.append(canvas, dom.popover);
+    dom.overridesPopover = buildOverridesPopover();
 
     const legend = el("div", "lass-legend");
     const makeLegend = (/** @type {string} */ label, /** @type {string} */ sw) => {
@@ -619,16 +772,22 @@
     };
     dom.simpleLegend = makeLegend("Simple Interest", "lass-swatch-simple");
     legend.append(makeLegend("Compound Balance", "lass-swatch-compound"), dom.simpleLegend, makeLegend("Custom Deposit", "lass-swatch-custom"));
-    graphCard.append(graphHead, dom.canvasFrame, legend);
+    graphCard.append(graphHead, dom.overridesPopover, dom.canvasFrame, legend);
     rightCol.appendChild(graphCard);
 
     grid.append(leftCol, rightCol);
     sectionEl.appendChild(grid);
 
+    if (typeof document !== "undefined") {
+      document.addEventListener("click", () => {
+        if (overridesListOpen) closeOverridesPopover(false);
+      });
+    }
+
     if (canvas2d) {
       viewport = canvas2d.createViewport(dom.canvasFrame, canvas, {
         onPointClick: (/** @type {{ year: number }} */ hit) => openPopoverForYear(hit.year),
-        onEmptyClick: () => closePopover(false),
+        onEmptyClick: () => { closePopover(false); closeOverridesPopover(false); },
         onResize: () => reanchorOpenPopover()
       });
     }
@@ -643,10 +802,12 @@
 
   function onTabDeactivate() {
     closePopover(true);
+    closeOverridesPopover(true);
     if (viewport && typeof viewport.cancelMorph === "function") viewport.cancelMorph(true);
   }
 
   function onEscape() {
+    if (overridesListOpen) { closeOverridesPopover(false); return; }
     if (openYear !== null) closePopover(false);
   }
 
