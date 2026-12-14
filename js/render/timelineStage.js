@@ -227,8 +227,15 @@
 
     const staleBannerEl = document.createElement("div");
     staleBannerEl.className = "lass-stale-banner";
-    staleBannerEl.textContent = "Input changed \u2014 click Solve";
-    staleBannerEl.hidden = true;
+    staleBannerEl.setAttribute("aria-live", "polite");
+    staleBannerEl.setAttribute("aria-hidden", "true");
+    const staleInnerEl = document.createElement("div");
+    staleInnerEl.className = "lass-stale-banner-inner";
+    const stalePillEl = document.createElement("div");
+    stalePillEl.className = "lass-stale-banner-pill";
+    stalePillEl.textContent = "Input changed \u2014 click Solve";
+    staleInnerEl.appendChild(stalePillEl);
+    staleBannerEl.appendChild(staleInnerEl);
 
     // Stage View container
     const stagePaneEl = document.createElement("div");
@@ -243,7 +250,7 @@
     const completeStampEl = document.createElement("div");
     completeStampEl.className = "lass-stage-complete-stamp";
     completeStampEl.setAttribute("aria-live", "polite");
-    completeStampEl.hidden = true;
+    completeStampEl.setAttribute("aria-hidden", "true");
     const stampLabelEl = document.createElement("span");
     stampLabelEl.textContent = "Solved";
     completeStampEl.append(createSolvedCheckIcon(), stampLabelEl);
@@ -354,7 +361,8 @@
       );
       viewportEl.classList.toggle("is-complete", isSolvedFinal);
       viewportEl.classList.toggle("is-contradiction", isContradiction);
-      completeStampEl.hidden = !isSolvedFinal;
+      completeStampEl.classList.toggle("is-visible", isSolvedFinal);
+      completeStampEl.setAttribute("aria-hidden", String(!isSolvedFinal));
       if (liveWrapEl && typeof liveWrapEl.querySelectorAll === "function") {
         const brackets = liveWrapEl.querySelectorAll(".lass-stage-bracket, .lass-det-bracket");
         for (let i = 0; i < brackets.length; i++) {
@@ -773,7 +781,8 @@
     /** @param {boolean} stale */
     function setStale(stale) {
       isStale = Boolean(stale);
-      staleBannerEl.hidden = !isStale;
+      staleBannerEl.classList.toggle("is-visible", isStale);
+      staleBannerEl.setAttribute("aria-hidden", String(!isStale));
       cardEl.classList.toggle("is-stale", isStale);
     }
 

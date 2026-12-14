@@ -120,7 +120,10 @@
 
     const dockCard = el("section", "lass-card lass-answer-dock"), dockHeader = el("div", "lass-card-header");
     dockHeader.appendChild(el("h2", "lass-card-heading", "Result"));
-    const staleBanner = attr(el("div", "lass-stale-banner", "Input changed \u2014 click Solve"), [["aria-live", "polite"]]); setHidden(staleBanner, true);
+    const staleBanner = attr(el("div", "lass-stale-banner"), [["aria-live", "polite"], ["aria-hidden", "true"]]);
+    const staleInner = el("div", "lass-stale-banner-inner");
+    staleInner.appendChild(el("div", "lass-stale-banner-pill", "Input changed \u2014 click Solve"));
+    staleBanner.appendChild(staleInner);
     const dockBody = el("div", "lass-result-grid"); dockCard.append(dockHeader, staleBanner, dockBody); leftCol.append(inputCard, dockCard);
     const canvasCard = el("section", "lass-card lass-canvas-card"), canvasHeader = el("div", "lass-card-header"), visualsBar = el("div", "lass-visuals-bar");
     const visualToggles = [["parallelogram", "Parallelogram"], ["headToTail", "Head-to-Tail"]];
@@ -132,9 +135,9 @@
     }
     canvasHeader.append(el("h2", "lass-card-heading", "Cartesian Plane"), visualsBar);
     const canvasFrame = el("div", "lass-canvas-frame"), canvasEl = /** @type {HTMLCanvasElement} */ (attr(el("canvas", "lass-canvas"), [["role", "img"], ["aria-label", "2D Cartesian plane vector plot"]]));
-    const noticeEl = el("div", "lass-canvas-notice"), noticeCopy = el("span", "lass-canvas-notice-copy");
+    const noticeEl = attr(el("div", "lass-canvas-notice"), [["aria-hidden", "true"]]), noticeCopy = el("span", "lass-canvas-notice-copy");
     noticeCopy.appendChild(document.createTextNode("2D Cartesian Plane available for ")); appendSup(noticeCopy, "\u211D", "2"); noticeCopy.appendChild(document.createTextNode(" vectors"));
-    noticeEl.append(createAxisWatermark(), noticeCopy); setHidden(noticeEl, true); canvasFrame.append(canvasEl, noticeEl);
+    noticeEl.append(createAxisWatermark(), noticeCopy); canvasFrame.append(canvasEl, noticeEl);
     const legendEl = el("div", "lass-legend"); canvasCard.append(canvasHeader, canvasFrame, legendEl); rightCol.appendChild(canvasCard);
     grid.append(leftCol, rightCol); container.append(head, grid);
     const viewport = canvas2d.createViewport(canvasFrame, canvasEl);
@@ -146,13 +149,19 @@
       else fn();
     };
     const isCurrent2D = () => (state.mode !== "expr" ? activeState().dim === 2 : (state.expr.u.length === 2 && state.expr.v.length === 2 && state.expr.w.length === 2 && state.expr.z.length === 2 && (!state.expr.solved || state.expr.solved.res.kind === "scalar" || state.expr.solved.res.dim === 2)));
+    const setStaleVisible = (/** @type {boolean} */ visible) => {
+      staleBanner.classList.toggle("is-visible", visible);
+      staleBanner.setAttribute("aria-hidden", String(!visible));
+    };
+    const setNoticeVisible = (/** @type {boolean} */ visible) => {
+      noticeEl.classList.toggle("is-visible", visible);
+      noticeEl.setAttribute("aria-hidden", String(!visible));
+    };
     const markStale = () => {
       const st = activeState();
-      const wasHidden = staleBanner.hidden;
       st.stale = true; st.edited = true; st.caption = "Custom"; captionEl.textContent = "Custom";
       dockCard.classList.add("is-stale");
-      if (wasHidden) glide(dockCard, () => setHidden(staleBanner, false));
-      else setHidden(staleBanner, false);
+      setStaleVisible(true);
     };
 
     function createCell(val, colIdx, rowIdx, aria, onChange) {
@@ -215,7 +224,7 @@
         }
         if (state.mode !== "expr") editorsArea.append(row, el("div", "lass-input-hint", "Integers, decimals, or fractions \u00B7 Enter to Solve"));
         const is2D = isCurrent2D();
-        setHidden(visualsBar, !is2D); setHidden(noticeEl, is2D);
+        setHidden(visualsBar, !is2D); setNoticeVisible(!is2D);
       };
       if (animateResize) glide(inputCard, mutate);
       else mutate();
@@ -279,7 +288,7 @@
     function renderDock() {
       const st = activeState();
       glide(dockCard, () => {
-        dockCard.classList.toggle("is-stale", st.stale); setHidden(staleBanner, !st.stale); dockBody.replaceChildren();
+        dockCard.classList.toggle("is-stale", st.stale); setStaleVisible(st.stale); dockBody.replaceChildren();
         if (!st.solved) { if (state.mode === "expr") addRow(dockBody, "Status", el("span", "lass-result-label", "Enter a vector expression and click Solve")); return; }
         if (state.mode === "ops") {
           const s = state.ops.solved;
@@ -346,10 +355,16 @@
     function renderCanvas(animate) {
       const st = activeState(), is2D = isCurrent2D();
       const showUnitCircle = Boolean(hasUnit && is2D && state.visuals.unitCircle);
-      setHidden(visualsBar, !is2D); setHidden(noticeEl, is2D); legendEl.replaceChildren();
+      setHidden(visualsBar, !is2D); setNoticeVisible(!is2D); legendEl.replaceChildren();
       if (!st.solved || !is2D || (state.mode !== "expr" && st.solved.dim !== 2)) {
         canvasEl.setAttribute("aria-label", "2D Cartesian Plane available only for two-dimensional vectors");
-        viewport.setScene({ dim: is2D ? 2 : st.dim, aspectLock: true, vectors: [], unitCircle: showUnitCircle, unitCircleProgress: showUnitCircle ? 1 : 0 }, { animate: false }); return;
+        viewport.setScene({
+          dim: is2D ? 2 : st.dim, aspectLock: true, vectors: [],
+          unitCircle: showUnitCircle, unitCircleProgress: showUnitCircle ? 1 : 0,
+          parallelogram: null, parallelogramProgress: 0,
+          headToTail: [], headToTailProgress: 0,
+          angleArc: null, angleArcProgress: 0
+        }, { animate: false }); return;
       }
       const c = readVectorColors();
       const palette = [c.accentDeep, c.matcha, c.ochre, c.inkSecondary, c.accent];
@@ -385,7 +400,13 @@
       }
       canvasEl.setAttribute("aria-label", `2D Cartesian plane showing ${legendVecs.map((v) => v.label).join(", ")}`);
       for (const v of legendVecs) { const li = el("span", "lass-legend-item"), sw = el("span", "lass-legend-swatch"), txt = el("span"); sw.style.backgroundColor = v.color; if (v.subBase) appendSub(txt, v.subBase, v.subIdx); else txt.textContent = v.label; li.append(sw, txt); legendEl.appendChild(li); }
-      viewport.setScene({ dim: 2, aspectLock: true, vectors: vecs, parallelogram, headToTail, unitCircle: showUnitCircle, unitCircleProgress: showUnitCircle ? 1 : 0, angleArc }, { animate });
+      viewport.setScene({
+        dim: 2, aspectLock: true, vectors: vecs,
+        parallelogram, parallelogramProgress: parallelogram ? 1 : 0,
+        headToTail, headToTailProgress: headToTail.length > 0 ? 1 : 0,
+        unitCircle: showUnitCircle, unitCircleProgress: showUnitCircle ? 1 : 0,
+        angleArc, angleArcProgress: angleArc ? 1 : 0
+      }, { animate });
     }
 
     function syncTabAria() { for (const m of modes) { const act = m.id === state.mode; pillBtns[m.id].classList.toggle("is-active", act); pillBtns[m.id].setAttribute("aria-selected", String(act)); pillBtns[m.id].tabIndex = act ? 0 : -1; } grid.setAttribute("aria-labelledby", `lass-vec-tab-${state.mode}`); }

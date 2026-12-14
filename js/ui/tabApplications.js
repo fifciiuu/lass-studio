@@ -343,32 +343,33 @@
 
   function updateGraphMeta() {
     if (!dom.graphMeta || !currentSim) return;
-    dom.graphMeta.replaceChildren(el("span", "lass-badge lass-badge-neutral", `Years 0\u2013${currentSim.params.N}`));
+    if (dom.yearsBadge) dom.yearsBadge.textContent = `Years 0\u2013${currentSim.params.N}`;
     const ovCount = currentSim.summary.overrideCount;
-    dom.customYearsBtn = null;
-    if (ovCount > 0) {
-      const btn = /** @type {HTMLButtonElement} */ (el("button", "lass-badge lass-badge-wisteria lass-custom-years-btn lass-clickable"));
-      btn.type = "button";
-      btn.dataset.sfx = "custom";
-      btn.setAttribute("aria-haspopup", "dialog");
-      btn.setAttribute("aria-expanded", String(overridesListOpen));
-      btn.append(el("span", "", ovCount === 1 ? "1 custom year" : `${ovCount} custom years`), createChevronIcon());
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        toggleOverridesPopover();
-      });
-      dom.customYearsBtn = btn;
-      dom.graphMeta.appendChild(btn);
+    const hasOverrides = ovCount > 0;
+    if (dom.customYearsBtn) {
+      if (hasOverrides && dom.customYearsLabel) {
+        dom.customYearsLabel.textContent = ovCount === 1 ? "1 custom year" : `${ovCount} custom years`;
+      }
+      dom.customYearsBtn.classList.toggle("is-visible", hasOverrides);
+      dom.customYearsBtn.setAttribute("aria-hidden", String(!hasOverrides));
+      dom.customYearsBtn.setAttribute("aria-expanded", String(hasOverrides && overridesListOpen));
+      dom.customYearsBtn.tabIndex = hasOverrides ? 0 : -1;
+    }
+    if (hasOverrides) {
       if (overridesListOpen) renderOverridesPopoverRows();
     } else if (overridesListOpen) {
       closeOverridesPopover(true);
     }
     if (dom.simpleLegend) dom.simpleLegend.hidden = !compareSimple;
+    const hasOverrideKeys = Object.keys(overrides).length > 0;
+    if (dom.resetCustomSlot) {
+      dom.resetCustomSlot.classList.toggle("is-visible", hasOverrideKeys);
+      dom.resetCustomSlot.setAttribute("aria-hidden", String(!hasOverrideKeys));
+    }
     if (dom.resetCustomBtn) {
-      const nextHidden = Object.keys(overrides).length === 0;
-      if (dom.resetCustomBtn.hidden !== nextHidden) {
-        glide(dom.inputCard, () => { dom.resetCustomBtn.hidden = nextHidden; });
-      }
+      dom.resetCustomBtn.classList.toggle("is-visible", hasOverrideKeys);
+      dom.resetCustomBtn.setAttribute("aria-hidden", String(!hasOverrideKeys));
+      dom.resetCustomBtn.tabIndex = hasOverrideKeys ? 0 : -1;
     }
   }
 
@@ -379,6 +380,7 @@
       aspectLock: false,
       N: currentSim.params.N,
       showSimple: compareSimple,
+      simpleCurveProgress: compareSimple ? 1 : 0,
       compoundPoints: currentSim.years.map((/** @type {any} */ yr) => ({ year: yr.year, y: yr.compoundBalance.toNumber(), isOverridden: yr.isOverridden })),
       simplePoints: currentSim.years.map((/** @type {any} */ yr) => ({ year: yr.year, y: yr.simpleBalance.toNumber() }))
     }, { animate });
@@ -498,8 +500,9 @@
 
   function setStale(next) {
     isStale = Boolean(next);
-    if (dom.staleBanner && dom.staleBanner.hidden !== !isStale) {
-      glide(dom.dockCard, () => { dom.staleBanner.hidden = !isStale; });
+    if (dom.staleBanner) {
+      dom.staleBanner.classList.toggle("is-visible", isStale);
+      dom.staleBanner.setAttribute("aria-hidden", String(!isStale));
     }
     if (dom.dockCard) dom.dockCard.classList.toggle("is-stale", isStale);
   }
@@ -748,10 +751,22 @@
     clearBtn.type = "button"; clearBtn.dataset.sfx = "custom";
     clearBtn.addEventListener("click", () => handleClear());
 
+    dom.resetCustomSlot = el("div", "lass-apps-reset-slot");
+    dom.resetCustomSlot.setAttribute("aria-hidden", "true");
+    const resetInner = el("div", "lass-apps-reset-inner");
     dom.resetCustomBtn = /** @type {HTMLButtonElement} */ (el("button", "lass-btn lass-btn-secondary lass-apps-reset-btn", "Reset Custom Years"));
-    dom.resetCustomBtn.type = "button"; dom.resetCustomBtn.hidden = true;
-    dom.resetCustomBtn.addEventListener("click", () => { closePopover(true); closeOverridesPopover(true); overrides = {}; isEdited = true; if (dom.presetCaption) dom.presetCaption.textContent = "Custom"; rerunCommittedWithOverrides(); });
-    ctrlCol.append(solveBtn, presetGroup, clearBtn, dom.resetCustomBtn);
+    dom.resetCustomBtn.type = "button";
+    dom.resetCustomBtn.setAttribute("aria-hidden", "true");
+    dom.resetCustomBtn.tabIndex = -1;
+    dom.resetCustomBtn.addEventListener("click", () => {
+      if (!dom.resetCustomBtn.classList.contains("is-visible")) return;
+      closePopover(true); closeOverridesPopover(true); overrides = {}; isEdited = true;
+      if (dom.presetCaption) dom.presetCaption.textContent = "Custom";
+      rerunCommittedWithOverrides();
+    });
+    resetInner.appendChild(dom.resetCustomBtn);
+    dom.resetCustomSlot.appendChild(resetInner);
+    ctrlCol.append(solveBtn, presetGroup, clearBtn, dom.resetCustomSlot);
 
     const fieldsArea = el("div", "lass-apps-inputs-area");
     const fieldsGrid = el("div", "lass-apps-fields");
@@ -802,8 +817,12 @@
     dom.dockCard = el("section", "lass-card lass-answer-dock");
     const dockHead = el("div", "lass-card-header");
     dockHead.appendChild(el("h2", "lass-card-heading", "Model & Summary"));
-    dom.staleBanner = el("div", "lass-stale-banner", "Input changed \u2014 click Solve");
-    dom.staleBanner.hidden = true;
+    dom.staleBanner = el("div", "lass-stale-banner");
+    dom.staleBanner.setAttribute("aria-live", "polite");
+    dom.staleBanner.setAttribute("aria-hidden", "true");
+    const staleInner = el("div", "lass-stale-banner-inner");
+    staleInner.appendChild(el("div", "lass-stale-banner-pill", "Input changed \u2014 click Solve"));
+    dom.staleBanner.appendChild(staleInner);
     dom.dockBody = el("div", "lass-result-grid");
     dom.sendBar = el("div", "lass-send-bar");
     dom.sendBar.hidden = true;
@@ -814,6 +833,22 @@
     const graphCard = el("section", "lass-card lass-canvas-card lass-apps-graph-card");
     const graphHead = el("div", "lass-card-header");
     dom.graphMeta = el("div", "lass-badge-row");
+    dom.yearsBadge = el("span", "lass-badge lass-badge-neutral", "Years 0\u201310");
+    dom.customYearsBtn = /** @type {HTMLButtonElement} */ (el("button", "lass-badge lass-badge-wisteria lass-custom-years-btn lass-clickable"));
+    dom.customYearsBtn.type = "button";
+    dom.customYearsBtn.dataset.sfx = "custom";
+    dom.customYearsBtn.setAttribute("aria-haspopup", "dialog");
+    dom.customYearsBtn.setAttribute("aria-expanded", "false");
+    dom.customYearsBtn.setAttribute("aria-hidden", "true");
+    dom.customYearsBtn.tabIndex = -1;
+    dom.customYearsLabel = el("span", "", "1 custom year");
+    dom.customYearsBtn.append(dom.customYearsLabel, createChevronIcon());
+    dom.customYearsBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!dom.customYearsBtn.classList.contains("is-visible")) return;
+      toggleOverridesPopover();
+    });
+    dom.graphMeta.append(dom.customYearsBtn, dom.yearsBadge);
     graphHead.append(el("h2", "lass-card-heading", "Growth Graph"), dom.graphMeta);
 
     dom.canvasFrame = el("div", "lass-canvas-frame lass-apps-canvas-frame");

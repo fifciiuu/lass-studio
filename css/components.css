@@ -1137,6 +1137,38 @@
 }
 
 .lass-stale-banner {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-4px);
+  transition:
+    grid-template-rows 180ms var(--lass-ease),
+    opacity 180ms var(--lass-ease),
+    transform 180ms var(--lass-ease),
+    visibility 0ms linear 180ms;
+}
+
+.lass-stale-banner.is-visible {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0);
+  transition:
+    grid-template-rows 180ms var(--lass-ease),
+    opacity 180ms var(--lass-ease),
+    transform 180ms var(--lass-ease),
+    visibility 0ms linear 0ms;
+}
+
+.lass-stale-banner-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.lass-stale-banner-pill {
   margin-bottom: 8px;
   padding: 5px 10px;
   border-radius: var(--lass-radius-sm);
@@ -1150,6 +1182,7 @@
   display: flex;
   flex-direction: column;
   gap: 7px;
+  transition: opacity 180ms var(--lass-ease);
 }
 
 .lass-result-group-label {
@@ -1393,6 +1426,19 @@
   color: var(--lass-ink-secondary);
   background-color: var(--lass-canvas-notice-bg);
   z-index: var(--z-base);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: scale(0.97);
+  transition: opacity 200ms var(--lass-ease), transform 200ms var(--lass-ease), visibility 0ms linear 200ms;
+}
+
+.lass-canvas-notice.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: scale(1);
+  transition: opacity 200ms var(--lass-ease), transform 200ms var(--lass-ease), visibility 0ms linear 0ms;
 }
 
 .lass-canvas-watermark {
@@ -1404,11 +1450,6 @@
   opacity: 0.16;
   pointer-events: none;
   z-index: 0;
-}
-
-.lass-canvas-notice[hidden],
-.lass-canvas-notice.lass-is-hidden {
-  display: none !important;
 }
 
 .lass-canvas-notice-copy {
@@ -1453,14 +1494,25 @@
 }
 
 .lass-toast-card {
-  pointer-events: auto;
+  pointer-events: none;
   background-color: var(--lass-coral-wash);
   border: 1px solid rgba(217, 107, 112, 0.6);
   border-radius: var(--lass-radius-md);
   padding: 12px 16px;
   box-shadow: var(--lass-shadow-float);
   max-width: 360px;
-  animation: lassFadeSlideIn 190ms var(--lass-ease) both;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(8px);
+  transition: opacity 160ms var(--lass-ease), transform 160ms var(--lass-ease), visibility 0ms linear 160ms;
+}
+
+.lass-toast-card.is-visible {
+  pointer-events: auto;
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  transition: opacity 160ms var(--lass-ease), transform 160ms var(--lass-ease), visibility 0ms linear 0ms;
 }
 
 .lass-toast-head {
@@ -2290,6 +2342,7 @@
   width: 2px;
   background-color: var(--lass-ink);
   pointer-events: none;
+  transition: background-color 220ms var(--lass-ease);
 }
 
 .lass-det-bracket::before {
@@ -2483,7 +2536,7 @@
   align-items: center;
   justify-content: center;
   min-height: 140px;
-  padding: 14px 12px;
+  padding: 32px 12px 18px;
   border-radius: var(--lass-radius-md);
   border: 1px solid var(--lass-border);
   background-color: var(--lass-bg);
@@ -2506,7 +2559,6 @@
 }
 
 .lass-stage-viewport.is-complete {
-  padding-top: 34px;
   border-color: var(--lass-honey-border);
   background-color: var(--lass-honey-wash);
 }
@@ -2517,6 +2569,11 @@
 
 .lass-stage-viewport.is-contradiction {
   border-color: rgba(217, 107, 112, 0.52);
+}
+
+.lass-stage-bracket::before,
+.lass-stage-bracket::after {
+  transition: border-color 220ms var(--lass-ease);
 }
 
 .lass-stage-bracket.lass-bracket-complete::before,
@@ -2546,12 +2603,36 @@
   font-weight: 700;
   letter-spacing: 0.01em;
   box-shadow: var(--lass-shadow-pill-active);
-  animation: lassFadeSlideIn 180ms var(--lass-ease) both;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: scale(0.92);
+  transition: opacity 180ms var(--lass-ease), transform 180ms var(--lass-ease), visibility 0ms linear 180ms;
+}
+
+.lass-stage-complete-stamp.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: scale(1);
+  transition: opacity 180ms var(--lass-ease), transform 180ms var(--lass-ease), visibility 0ms linear 0ms;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .lass-stage-complete-stamp {
-    animation: none;
+  .lass-stage-viewport,
+  .lass-stage-viewport::after,
+  .lass-stage-bracket::before,
+  .lass-stage-bracket::after,
+  .lass-det-bracket::before,
+  .lass-det-bracket::after,
+  .lass-stage-complete-stamp,
+  .lass-stage-complete-stamp.is-visible {
+    transition: none !important;
+  }
+
+  .lass-stage-complete-stamp,
+  .lass-stage-complete-stamp.is-visible {
+    transform: none !important;
   }
 }
 
@@ -3783,7 +3864,41 @@
   border-top: 1px dashed var(--lass-border);
 }
 
+.lass-apps-reset-slot {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-4px) scale(0.96);
+  transition:
+    grid-template-rows 180ms var(--lass-ease),
+    opacity 180ms var(--lass-ease),
+    transform 180ms var(--lass-ease),
+    visibility 0ms linear 180ms;
+}
+
+.lass-apps-reset-slot.is-visible {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+  transition:
+    grid-template-rows 180ms var(--lass-ease),
+    opacity 180ms var(--lass-ease),
+    transform 180ms var(--lass-ease),
+    visibility 0ms linear 0ms;
+}
+
+.lass-apps-reset-inner {
+  min-height: 0;
+  overflow: hidden;
+  padding: 2px 0;
+}
+
 .lass-apps-reset-btn {
+  width: 100%;
   font-size: 0.76rem;
   line-height: 1.25;
   padding: 6px 6px;
@@ -4177,16 +4292,38 @@
   line-height: 1.25;
   padding: 3px 9px;
   border-radius: var(--lass-radius-pill);
-  transition: background-color 160ms var(--lass-ease), border-color 160ms var(--lass-ease), transform 140ms var(--lass-ease);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateX(6px) scale(0.94);
+  transition:
+    opacity 160ms var(--lass-ease),
+    transform 160ms var(--lass-ease),
+    background-color 160ms var(--lass-ease),
+    border-color 160ms var(--lass-ease),
+    visibility 0ms linear 160ms;
 }
 
-.lass-custom-years-btn:hover {
+.lass-custom-years-btn.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateX(0) scale(1);
+  transition:
+    opacity 160ms var(--lass-ease),
+    transform 160ms var(--lass-ease),
+    background-color 160ms var(--lass-ease),
+    border-color 160ms var(--lass-ease),
+    visibility 0ms linear 0ms;
+}
+
+.lass-custom-years-btn.is-visible:hover {
   border-color: var(--lass-wisteria);
-  transform: translateY(-1.5px);
+  transform: translateY(-1.5px) scale(1);
 }
 
-.lass-custom-years-btn:active {
-  transform: translateY(0);
+.lass-custom-years-btn.is-visible:active {
+  transform: translateY(0) scale(1);
 }
 
 .lass-custom-years-btn:focus-visible {
@@ -4382,7 +4519,17 @@
   .lass-overrides-popover,
   .lass-overrides-popover.is-open,
   .lass-custom-years-btn,
+  .lass-custom-years-btn.is-visible,
   .lass-custom-years-chevron,
+  .lass-apps-reset-slot,
+  .lass-apps-reset-slot.is-visible,
+  .lass-toast-card,
+  .lass-toast-card.is-visible,
+  .lass-stale-banner,
+  .lass-stale-banner.is-visible,
+  .lass-result-grid,
+  .lass-canvas-notice,
+  .lass-canvas-notice.is-visible,
   .lass-brand,
   .lass-topbar-tab,
   .lass-icon-btn,
@@ -4423,6 +4570,16 @@
 
   .lass-overrides-popover,
   .lass-overrides-popover.is-open,
+  .lass-custom-years-btn,
+  .lass-custom-years-btn.is-visible,
+  .lass-apps-reset-slot,
+  .lass-apps-reset-slot.is-visible,
+  .lass-toast-card,
+  .lass-toast-card.is-visible,
+  .lass-stale-banner,
+  .lass-stale-banner.is-visible,
+  .lass-canvas-notice,
+  .lass-canvas-notice.is-visible,
   .lass-brand:hover,
   .lass-topbar-tab:hover,
   .lass-icon-btn:hover,

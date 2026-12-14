@@ -109,17 +109,31 @@
     const isStale = Boolean(stale);
     if (st.stageCtrl) st.stageCtrl.setStale(isStale);
     if (st.diagCardEl) st.diagCardEl.classList.toggle("is-stale", isStale);
-    if (st.diagStaleEl && st.diagStaleEl.hidden !== !isStale) {
-      glide(st.diagCardEl, () => { st.diagStaleEl.hidden = !isStale; });
+    if (st.diagStaleEl) {
+      st.diagStaleEl.classList.toggle("is-visible", isStale);
+      st.diagStaleEl.setAttribute("aria-hidden", String(!isStale));
     }
     if (st.permCardEl) st.permCardEl.classList.toggle("is-stale", isStale);
-    if (st.permStaleEl && st.permStaleEl.hidden !== !isStale) {
-      glide(st.permCardEl, () => { st.permStaleEl.hidden = !isStale; });
+    if (st.permStaleEl) {
+      st.permStaleEl.classList.toggle("is-visible", isStale);
+      st.permStaleEl.setAttribute("aria-hidden", String(!isStale));
     }
     if (st.dockCardEl) st.dockCardEl.classList.toggle("is-stale", isStale);
-    if (st.dockStaleEl && st.dockStaleEl.hidden !== !isStale) {
-      glide(st.dockCardEl, () => { st.dockStaleEl.hidden = !isStale; });
+    if (st.dockStaleEl) {
+      st.dockStaleEl.classList.toggle("is-visible", isStale);
+      st.dockStaleEl.setAttribute("aria-hidden", String(!isStale));
     }
+  }
+
+  /** Build a collapsible GPU-transitioned stale-result banner (zero [hidden] snap-hiding). @returns {HTMLElement} */
+  function createStaleBanner() {
+    const wrap = el("div", "lass-stale-banner");
+    wrap.setAttribute("aria-live", "polite");
+    wrap.setAttribute("aria-hidden", "true");
+    const inner = el("div", "lass-stale-banner-inner");
+    inner.appendChild(el("div", "lass-stale-banner-pill", "Input changed \u2014 click Solve"));
+    wrap.appendChild(inner);
+    return wrap;
   }
 
   /** Trigger short GPU enter animation cleanly. @param {HTMLElement | null} node @param {string} cls */
@@ -804,16 +818,14 @@
     st.diagCardEl = el("section", "lass-card lass-det-method-card");
     const diagHead = el("div", "lass-card-header");
     diagHead.appendChild(el("h2", "lass-card-heading", "3 \u00d7 3 Diagonal Shortcut"));
-    st.diagStaleEl = el("div", "lass-stale-banner", "Input changed \u2014 click Solve");
-    st.diagStaleEl.hidden = true;
+    st.diagStaleEl = createStaleBanner();
     st.diagBodyEl = el("div", "lass-det-method-body");
     st.diagCardEl.append(diagHead, st.diagStaleEl, st.diagBodyEl);
 
     st.permCardEl = el("section", "lass-card lass-det-method-card");
     const permHead = el("div", "lass-card-header");
     permHead.appendChild(el("h2", "lass-card-heading", "Permutation & Inversion"));
-    st.permStaleEl = el("div", "lass-stale-banner", "Input changed \u2014 click Solve");
-    st.permStaleEl.hidden = true;
+    st.permStaleEl = createStaleBanner();
     st.permBodyEl = el("div", "lass-det-method-body");
     st.permCardEl.append(permHead, st.permStaleEl, st.permBodyEl);
 
@@ -822,8 +834,7 @@
     const dockHead = el("div", "lass-card-header");
     st.dockBadgeSlotEl = el("div", "lass-badge-row");
     dockHead.append(el("h2", "lass-card-heading", "Result"), st.dockBadgeSlotEl);
-    st.dockStaleEl = el("div", "lass-stale-banner", "Input changed \u2014 click Solve");
-    st.dockStaleEl.hidden = true;
+    st.dockStaleEl = createStaleBanner();
     st.dockBodyEl = el("div", "lass-result-grid");
     st.sendBarEl = el("div", "lass-send-bar");
     st.sendBarEl.hidden = true;

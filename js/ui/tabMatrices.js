@@ -108,16 +108,17 @@
   }
   function markStale() {
     if (st.hasSolved && st.dockCard && st.staleBanner) {
-      const wasHidden = st.staleBanner.hidden;
       st.dockCard.classList.add("is-stale");
-      if (wasHidden) glide(st.dockCard, () => { st.staleBanner.hidden = false; });
-      else st.staleBanner.hidden = false;
+      st.staleBanner.classList.add("is-visible");
+      st.staleBanner.setAttribute("aria-hidden", "false");
     }
   }
   /** @param {boolean} pulse */
   function clearStale(pulse) {
     if (!st.dockCard || !st.staleBanner) return;
-    st.dockCard.classList.remove("is-stale"); st.staleBanner.hidden = true;
+    st.dockCard.classList.remove("is-stale");
+    st.staleBanner.classList.remove("is-visible");
+    st.staleBanner.setAttribute("aria-hidden", "true");
     if (pulse) { st.dockCard.classList.remove("lass-solve-pulse"); void st.dockCard.offsetWidth; st.dockCard.classList.add("lass-solve-pulse"); }
   }
   function onUserEdit() {
@@ -416,7 +417,12 @@
     st.dockCard = el("section", "lass-card lass-answer-dock");
     const dockHeader = el("div", "lass-card-header");
     st.dockBadgeSlot = el("div", "lass-badge-row"); dockHeader.append(el("h2", "lass-card-heading", "Result"), st.dockBadgeSlot);
-    st.staleBanner = el("div", "lass-stale-banner", "Input changed \u2014 click Solve"); st.staleBanner.setAttribute("aria-live", "polite"); st.staleBanner.hidden = true;
+    st.staleBanner = el("div", "lass-stale-banner");
+    st.staleBanner.setAttribute("aria-live", "polite");
+    st.staleBanner.setAttribute("aria-hidden", "true");
+    const staleInner = el("div", "lass-stale-banner-inner");
+    staleInner.appendChild(el("div", "lass-stale-banner-pill", "Input changed \u2014 click Solve"));
+    st.staleBanner.appendChild(staleInner);
     st.resultGrid = el("div", "lass-result-grid"); st.sendBar = el("div", "lass-send-bar"); st.sendBar.hidden = true;
     st.dockCard.append(dockHeader, st.staleBanner, st.resultGrid, st.sendBar);
     const leftCol = el("div", "lass-matrices-col"), rightCol = el("div", "lass-matrices-col");

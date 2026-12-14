@@ -48,12 +48,18 @@
   const SFX_CLEAR_MIN_MS = 140;
   const HEIGHT_GLIDE_MS = 200;
   const HEIGHT_FALLBACK_MS = 240;
+  const TOAST_TRANSITION_MS = 160;
 
   let activeView = "home";
   let initialized = false;
   let hasNavigated = false;
   let currentTheme = "light";
   let sfxEnabled = true;
+  let toastActive = false;
+  /** @type {HTMLElement | null} */
+  let activeToastEl = null;
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let toastDismissTimer = null;
   /** @type {any} */
   let audioCtx = null;
   /** @type {any} */
@@ -362,14 +368,50 @@
   /** @returns {boolean} */
   function hasToast() {
     if (typeof document === "undefined") return false;
-    const slot = document.getElementById("lass-toast-container");
-    return Boolean(slot && slot.childElementCount > 0);
+    return toastActive;
   }
 
-  function clearToast() {
-    if (typeof document === "undefined") return;
+  /** @param {boolean} [immediate] */
+  function clearToast(immediate) {
+    toastActive = false;
+    if (toastDismissTimer !== null) {
+      clearTimeout(toastDismissTimer);
+      toastDismissTimer = null;
+    }
+    if (typeof document === "undefined") {
+      activeToastEl = null;
+      return;
+    }
     const slot = document.getElementById("lass-toast-container");
-    if (slot) slot.replaceChildren();
+    if (!slot) {
+      activeToastEl = null;
+      return;
+    }
+    const card = activeToastEl;
+    activeToastEl = null;
+    if (!card || immediate || prefersReducedMotion()) {
+      slot.replaceChildren();
+      return;
+    }
+    card.classList.remove("is-visible");
+    card.setAttribute("aria-hidden", "true");
+    let removed = false;
+    const finishRemove = () => {
+      if (removed) return;
+      removed = true;
+      if (toastDismissTimer !== null) {
+        clearTimeout(toastDismissTimer);
+        toastDismissTimer = null;
+      }
+      if (typeof card.removeEventListener === "function") card.removeEventListener("transitionend", onEnd);
+      if (card.parentNode === slot) slot.removeChild(card);
+    };
+    /** @param {TransitionEvent} e */
+    const onEnd = (e) => {
+      if (e.target === card && e.propertyName === "opacity") finishRemove();
+    };
+    if (typeof card.addEventListener === "function") card.addEventListener("transitionend", onEnd);
+    toastDismissTimer = setTimeout(finishRemove, TOAST_TRANSITION_MS + 40);
   }
 
   /** @param {string} message @param {string} [code] */
@@ -377,12 +419,17 @@
     if (typeof document === "undefined") return;
     const slot = document.getElementById("lass-toast-container");
     if (!slot) return;
+    if (toastDismissTimer !== null) {
+      clearTimeout(toastDismissTimer);
+      toastDismissTimer = null;
+    }
     sfxApi.error();
     slot.replaceChildren();
     const card = document.createElement("div");
     card.className = "lass-toast-card";
     card.setAttribute("role", "alert");
     card.setAttribute("aria-live", "polite");
+    card.setAttribute("aria-hidden", "false");
     if (code) card.dataset.code = code;
 
     const head = document.createElement("div");
@@ -407,7 +454,7 @@
     p.setAttribute("stroke-linecap", "round");
     svg.appendChild(p);
     closeBtn.appendChild(svg);
-    closeBtn.addEventListener("click", clearToast);
+    closeBtn.addEventListener("click", () => clearToast());
     head.append(codeEl, closeBtn);
     card.appendChild(head);
 
@@ -416,6 +463,10 @@
     msgEl.textContent = message;
     card.appendChild(msgEl);
     slot.appendChild(card);
+    activeToastEl = card;
+    toastActive = true;
+    if (!prefersReducedMotion()) void card.offsetWidth;
+    card.classList.add("is-visible");
   }
 
   /** Shared inline SVG pipeline badge for Blueberry Pipeline Ribbon (.lass-send-head). */

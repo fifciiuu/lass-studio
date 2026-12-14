@@ -135,11 +135,12 @@
   }
   /** @param {boolean} stale */
   function setStale(stale) {
-    if (st.stageCtrl) st.stageCtrl.setStale(stale);
-    if (st.dockCardEl) st.dockCardEl.classList.toggle("is-stale", stale);
+    const isStale = Boolean(stale);
+    if (st.stageCtrl) st.stageCtrl.setStale(isStale);
+    if (st.dockCardEl) st.dockCardEl.classList.toggle("is-stale", isStale);
     if (st.dockStaleEl) {
-      const nextHidden = !stale;
-      if (st.dockStaleEl.hidden !== nextHidden) glide(st.dockCardEl, () => { st.dockStaleEl.hidden = nextHidden; });
+      st.dockStaleEl.classList.toggle("is-visible", isStale);
+      st.dockStaleEl.setAttribute("aria-hidden", String(!isStale));
     }
   }
   /** @param {boolean} [wasEmpty] */
@@ -875,8 +876,12 @@
     st.dockCardEl = el("section", "lass-card lass-answer-dock");
     const dockHead = el("div", "lass-card-header");
     dockHead.appendChild(el("h2", "lass-card-heading", "Result"));
-    st.dockStaleEl = el("div", "lass-stale-banner", "Input changed \u2014 click Solve");
-    st.dockStaleEl.hidden = true;
+    st.dockStaleEl = el("div", "lass-stale-banner");
+    st.dockStaleEl.setAttribute("aria-live", "polite");
+    st.dockStaleEl.setAttribute("aria-hidden", "true");
+    const dockStaleInner = el("div", "lass-stale-banner-inner");
+    dockStaleInner.appendChild(el("div", "lass-stale-banner-pill", "Input changed \u2014 click Solve"));
+    st.dockStaleEl.appendChild(dockStaleInner);
     st.dockBodyEl = el("div", "lass-result-grid");
     st.sendBarEl = el("div", "lass-send-bar");
     st.sendBarEl.hidden = true;

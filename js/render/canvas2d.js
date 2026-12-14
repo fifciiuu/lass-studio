@@ -140,6 +140,70 @@
     return sc.unitCircle ? 1 : 0;
   }
 
+  /** Resolve normalized [0, 1] Parallelogram morph progress from scene flags. @param {any} sc @returns {number} */
+  function readParallelogramProgress(sc) {
+    if (!sc) return 0;
+    if (typeof sc.parallelogramProgress === "number" && Number.isFinite(sc.parallelogramProgress)) {
+      return Math.max(0, Math.min(1, sc.parallelogramProgress));
+    }
+    return sc.parallelogram ? 1 : 0;
+  }
+
+  /** Resolve normalized [0, 1] Head-to-Tail morph progress from scene flags. @param {any} sc @returns {number} */
+  function readHeadToTailProgress(sc) {
+    if (!sc) return 0;
+    if (typeof sc.headToTailProgress === "number" && Number.isFinite(sc.headToTailProgress)) {
+      return Math.max(0, Math.min(1, sc.headToTailProgress));
+    }
+    return Array.isArray(sc.headToTail) && sc.headToTail.length > 0 ? 1 : 0;
+  }
+
+  /** Resolve valid angle-arc geometry from a 2D scene, or null when hidden, collinear, or zero. @param {any} sc */
+  function resolveAngleArcGeometry(sc) {
+    if (!sc || !sc.angleArc) return null;
+    const arcSpec = typeof sc.angleArc === "object" ? sc.angleArc : {};
+    const uId = arcSpec.uId || "u", vId = arcSpec.vId || "v";
+    const vecs = Array.isArray(sc.vectors) ? sc.vectors : [];
+    const useLocked = Boolean(arcSpec.lockVectors && Array.isArray(arcSpec.u) && Array.isArray(arcSpec.v));
+    const vu = useLocked ? null : vecs.find((it) => it && it.id === uId && !it._departing);
+    const vv = useLocked ? null : vecs.find((it) => it && it.id === vId && !it._departing);
+    const ux = vu ? vu.x : (arcSpec.u ? arcSpec.u[0] : 0), uy = vu ? vu.y : (arcSpec.u ? arcSpec.u[1] : 0);
+    const vx = vv ? vv.x : (arcSpec.v ? arcSpec.v[0] : 0), vy = vv ? vv.y : (arcSpec.v ? arcSpec.v[1] : 0);
+    const lu = Math.hypot(ux, uy), lv = Math.hypot(vx, vy);
+    if (lu < 1e-9 || lv < 1e-9) return null;
+    const cosT = Math.max(-1, Math.min(1, (ux * vx + uy * vy) / (lu * lv)));
+    const theta = Math.acos(cosT);
+    if (theta < 1e-6) return null;
+    return {
+      uId,
+      vId,
+      u: [ux, uy],
+      v: [vx, vy],
+      cosT,
+      theta,
+      lockVectors: useLocked,
+      isOrthogonal: typeof arcSpec.isOrthogonal === "boolean" ? arcSpec.isOrthogonal : Math.abs(cosT) < 1e-6
+    };
+  }
+
+  /** Resolve normalized [0, 1] Angle Arc morph progress from scene flags and validity. @param {any} sc @returns {number} */
+  function readAngleArcProgress(sc) {
+    if (!sc) return 0;
+    if (typeof sc.angleArcProgress === "number" && Number.isFinite(sc.angleArcProgress)) {
+      return resolveAngleArcGeometry(sc) ? Math.max(0, Math.min(1, sc.angleArcProgress)) : 0;
+    }
+    return resolveAngleArcGeometry(sc) ? 1 : 0;
+  }
+
+  /** Resolve normalized [0, 1] Growth Graph Simple Interest curve morph progress. @param {any} sc @returns {number} */
+  function readSimpleCurveProgress(sc) {
+    if (!sc) return 0;
+    if (typeof sc.simpleCurveProgress === "number" && Number.isFinite(sc.simpleCurveProgress)) {
+      return Math.max(0, Math.min(1, sc.simpleCurveProgress));
+    }
+    return sc.showSimple && Array.isArray(sc.simplePoints) && sc.simplePoints.length >= 2 ? 1 : 0;
+  }
+
   /** Compute world bounds { xMin, xMax, yMin, yMax } honoring aspectLock (1:1 vectors vs Growth Graph). @param {any} scene @param {number} cssW @param {number} cssH */
   function computeBounds(scene, cssW, cssH) {
     if (scene && scene.mode === "growthGraph") return computeGrowthBounds(scene);
@@ -147,8 +211,8 @@
     const lock = !scene || scene.aspectLock !== false;
     const pts = [[0, 0]];
     if (scene && Array.isArray(scene.vectors)) for (const v of scene.vectors) pts.push([v.x0 || 0, v.y0 || 0], [v.x || 0, v.y || 0]);
-    if (scene && scene.parallelogram) { const p = scene.parallelogram; pts.push(p.u, p.v, [p.u[0] + p.v[0], p.u[1] + p.v[1]]); }
-    if (scene && Array.isArray(scene.headToTail)) for (const seg of scene.headToTail) pts.push(seg.from, seg.to);
+    if (scene && scene.parallelogram && readParallelogramProgress(scene) > 1e-4) { const p = scene.parallelogram; pts.push(p.u, p.v, [p.u[0] + p.v[0], p.u[1] + p.v[1]]); }
+    if (scene && Array.isArray(scene.headToTail) && readHeadToTailProgress(scene) > 1e-4) for (const seg of scene.headToTail) pts.push(seg.from, seg.to);
     if (scene && readUnitCircleProgress(scene) > 0) pts.push([-1.2, -1.2], [1.2, 1.2]);
     if (scene && Array.isArray(scene.points)) for (const pt of scene.points) pts.push([pt.x, pt.y]);
     if (lock) {
@@ -226,7 +290,8 @@
       const head = Math.min(10, Math.max(6, len * 0.25)), ang = Math.atan2(y1 - y0, x1 - x0);
       const ex = x1 - Math.cos(ang) * head * 0.72, ey = y1 - Math.sin(ang) * head * 0.72;
       if (!dashed) {
-        ctx.save(); ctx.globalAlpha = pal.isDark ? 0.22 : 0.14; ctx.lineWidth = lw + 3.5;
+        const baseAlpha = typeof ctx.globalAlpha === "number" ? ctx.globalAlpha : 1;
+        ctx.save(); ctx.globalAlpha = baseAlpha * (pal.isDark ? 0.22 : 0.14); ctx.lineWidth = lw + 3.5;
         ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(ex, ey); ctx.stroke(); ctx.restore();
       }
       ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(ex, ey); ctx.stroke();
@@ -296,12 +361,30 @@
         ctx.lineTo(pN.x, plotBottom); ctx.closePath(); ctx.fillStyle = grad; ctx.fill(); ctx.restore();
       }
 
-      const simp = scene.showSimple && Array.isArray(scene.simplePoints) ? scene.simplePoints : [];
+      const simpProgress = readSimpleCurveProgress(scene);
+      const simp = simpProgress > 1e-4 && Array.isArray(scene.simplePoints) ? scene.simplePoints : [];
       /** @type {{ x: number, y: number } | null} */ let lastSimple = null;
       if (simp.length >= 2) {
-        ctx.save(); ctx.strokeStyle = pal.matcha; ctx.lineWidth = 2; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.setLineDash([6, 4]);
+        const endIdx = simpProgress * (simp.length - 1);
+        const fullSegs = Math.min(simp.length - 1, Math.floor(endIdx));
+        const frac = endIdx - fullSegs;
+        const prevAlpha = typeof ctx.globalAlpha === "number" ? ctx.globalAlpha : 1;
+        ctx.save();
+        ctx.globalAlpha = prevAlpha * simpProgress;
+        ctx.strokeStyle = pal.matcha; ctx.lineWidth = 2; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.setLineDash([6, 4]);
         ctx.beginPath();
-        for (let i = 0; i < simp.length; i++) { const p = proj(yrOf(simp[i], i), simp[i].y); if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y); lastSimple = p; }
+        for (let i = 0; i <= fullSegs; i++) {
+          const p = proj(yrOf(simp[i], i), simp[i].y);
+          if (i === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+          lastSimple = p;
+        }
+        if (frac > 1e-4 && fullSegs + 1 < simp.length) {
+          const pA = proj(yrOf(simp[fullSegs], fullSegs), simp[fullSegs].y);
+          const pB = proj(yrOf(simp[fullSegs + 1], fullSegs + 1), simp[fullSegs + 1].y);
+          const tip = { x: pA.x + (pB.x - pA.x) * frac, y: pA.y + (pB.y - pA.y) * frac };
+          ctx.lineTo(tip.x, tip.y);
+          lastSimple = tip;
+        }
         ctx.stroke(); ctx.restore();
       }
 
@@ -319,9 +402,13 @@
       }
 
       if (lastComp) drawHaloText("Compound", lastComp.x - 10, lastComp.y - 14, pal.accentInk, w, h, "right", "600 11.5px 'Segoe UI', Arial, sans-serif", pal.bg);
-      if (lastSimple && lastComp) {
+      if (lastSimple && lastComp && simpProgress > 1e-4) {
         const sy = Math.abs(lastSimple.y - lastComp.y) < 18 ? lastSimple.y + 16 : lastSimple.y + 12;
+        const prevAlpha = typeof ctx.globalAlpha === "number" ? ctx.globalAlpha : 1;
+        ctx.save();
+        ctx.globalAlpha = prevAlpha * simpProgress;
         drawHaloText("Simple", lastSimple.x - 10, sy, pal.matchaInk, w, h, "right", "600 11.5px 'Segoe UI', Arial, sans-serif", pal.bg);
+        ctx.restore();
       }
 
       // Dynamic Dots: all 0..N when N <= 20; ONLY overridden, hovered, and open years when N > 20
@@ -407,55 +494,70 @@
         const [, sy] = toScreen(0, gy, b, w, h);
         if (sy > 16 && sy < h - 16) drawHaloText(fmtTick(gy), axisX, sy, pal.label, w, h, "right", undefined, pal.bg);
       }
-      if (scene.parallelogram) {
+      const paraProgress = readParallelogramProgress(scene);
+      if (scene.parallelogram && paraProgress > 1e-4) {
         const { u, v } = scene.parallelogram, p0 = toScreen(0, 0, b, w, h), pu = toScreen(u[0], u[1], b, w, h), pv = toScreen(v[0], v[1], b, w, h), puv = toScreen(u[0] + v[0], u[1] + v[1], b, w, h);
-        ctx.save(); ctx.fillStyle = `rgba(${accentRgb}, ${pal.isDark ? 0.14 : 0.09})`;
+        ctx.save(); ctx.fillStyle = `rgba(${accentRgb}, ${(pal.isDark ? 0.14 : 0.09) * paraProgress})`;
         ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(pu[0], pu[1]); ctx.lineTo(puv[0], puv[1]); ctx.lineTo(pv[0], pv[1]); ctx.closePath(); ctx.fill();
-        ctx.setLineDash([4, 4]); ctx.strokeStyle = `rgba(${accentRgb}, 0.65)`; ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]); ctx.strokeStyle = `rgba(${accentRgb}, ${0.65 * paraProgress})`; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.moveTo(pu[0], pu[1]); ctx.lineTo(puv[0], puv[1]); ctx.lineTo(pv[0], pv[1]); ctx.stroke(); ctx.restore();
       }
-      if (Array.isArray(scene.headToTail)) {
+      const htProgress = readHeadToTailProgress(scene);
+      if (Array.isArray(scene.headToTail) && htProgress > 1e-4) {
         for (const seg of scene.headToTail) {
+          const segAlpha = (typeof seg.alpha === "number" ? Math.max(0, Math.min(1, seg.alpha)) : 1) * htProgress;
+          if (segAlpha <= 1e-4) continue;
           const [sx0, sy0] = toScreen(seg.from[0], seg.from[1], b, w, h), [sx1, sy1] = toScreen(seg.to[0], seg.to[1], b, w, h);
+          ctx.save();
+          if (segAlpha < 1) {
+            const prevAlpha = typeof ctx.globalAlpha === "number" ? ctx.globalAlpha : 1;
+            ctx.globalAlpha = prevAlpha * segAlpha;
+          }
           drawArrow(sx0, sy0, sx1, sy1, seg.color || pal.matcha, true, 2, pal);
+          ctx.restore();
         }
       }
-      if (scene.angleArc) {
-        const arcSpec = typeof scene.angleArc === "object" ? scene.angleArc : {};
-        const uId = arcSpec.uId || "u", vId = arcSpec.vId || "v", vecs = Array.isArray(scene.vectors) ? scene.vectors : [];
-        const vu = vecs.find((it) => it.id === uId), vv = vecs.find((it) => it.id === vId);
-        const ux = vu ? vu.x : (arcSpec.u ? arcSpec.u[0] : 0), uy = vu ? vu.y : (arcSpec.u ? arcSpec.u[1] : 0);
-        const vx = vv ? vv.x : (arcSpec.v ? arcSpec.v[0] : 0), vy = vv ? vv.y : (arcSpec.v ? arcSpec.v[1] : 0);
-        const lu = Math.hypot(ux, uy), lv = Math.hypot(vx, vy);
-        if (lu >= 1e-9 && lv >= 1e-9) {
-          const cosT = Math.max(-1, Math.min(1, (ux * vx + uy * vy) / (lu * lv))), theta = Math.acos(cosT);
-          const [sux, suy] = toScreen(ux, uy, b, w, h), [svx, svy] = toScreen(vx, vy, b, w, h);
-          const sLenU = Math.hypot(sux - ox, suy - oy), sLenV = Math.hypot(svx - ox, svy - oy);
-          if (theta >= 1e-6 && sLenU >= 6 && sLenV >= 6) {
-            const isOrth = !morphFrom && typeof arcSpec.isOrthogonal === "boolean" ? arcSpec.isOrthogonal : Math.abs(cosT) < 1e-6;
-            ctx.save();
-            if (isOrth) {
-              const dux = (sux - ox) / sLenU, duy = (suy - oy) / sLenU, dvx = (svx - ox) / sLenV, dvy = (svy - oy) / sLenV;
-              const sz = Math.max(5, Math.min(14, Math.min(sLenU, sLenV) * 0.32));
-              const pUx = ox + dux * sz, pUy = oy + duy * sz, pCx = ox + (dux + dvx) * sz, pCy = oy + (duy + dvy) * sz, pVx = ox + dvx * sz, pVy = oy + dvy * sz;
-              ctx.fillStyle = `rgba(${matchaRgb}, 0.20)`; ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(pUx, pUy); ctx.lineTo(pCx, pCy); ctx.lineTo(pVx, pVy); ctx.closePath(); ctx.fill();
-              ctx.strokeStyle = pal.matcha; ctx.lineWidth = 1.75; ctx.lineJoin = "miter"; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(pUx, pUy); ctx.lineTo(pCx, pCy); ctx.lineTo(pVx, pVy); ctx.stroke();
-            } else {
-              const aU = Math.atan2(suy - oy, sux - ox), aV = Math.atan2(svy - oy, svx - ox);
-              let diff = aV - aU; while (diff <= -Math.PI) diff += Math.PI * 2; while (diff > Math.PI) diff -= Math.PI * 2;
-              if (Math.abs(Math.abs(diff) - Math.PI) < 1e-6 && Math.abs(aU) < 1e-6) diff = -Math.PI;
-              const rad = Math.max(8, Math.min(22, Math.min(sLenU, sLenV) * 0.36));
-              ctx.fillStyle = `rgba(${accentRgb}, 0.16)`; ctx.beginPath(); ctx.moveTo(ox, oy); ctx.arc(ox, oy, rad, aU, aU + diff, diff < 0); ctx.closePath(); ctx.fill();
-              ctx.strokeStyle = pal.isDark ? pal.accent : pal.accentDeep; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(ox, oy, rad, aU, aU + diff, diff < 0); ctx.stroke();
-            }
-            ctx.restore();
+      const arcProgress = readAngleArcProgress(scene);
+      const arcGeo = arcProgress > 1e-4 ? resolveAngleArcGeometry(scene) : null;
+      if (arcGeo) {
+        const [ux, uy] = arcGeo.u, [vx, vy] = arcGeo.v;
+        const [sux, suy] = toScreen(ux, uy, b, w, h), [svx, svy] = toScreen(vx, vy, b, w, h);
+        const sLenU = Math.hypot(sux - ox, suy - oy), sLenV = Math.hypot(svx - ox, svy - oy);
+        if (sLenU >= 6 && sLenV >= 6) {
+          const isOrth = (arcGeo.lockVectors || !morphFrom) ? arcGeo.isOrthogonal : Math.abs(arcGeo.cosT) < 1e-6;
+          ctx.save();
+          if (arcProgress < 1) {
+            const prevAlpha = typeof ctx.globalAlpha === "number" ? ctx.globalAlpha : 1;
+            ctx.globalAlpha = prevAlpha * arcProgress;
           }
+          if (isOrth) {
+            const dux = (sux - ox) / sLenU, duy = (suy - oy) / sLenU, dvx = (svx - ox) / sLenV, dvy = (svy - oy) / sLenV;
+            const sz = Math.max(5, Math.min(14, Math.min(sLenU, sLenV) * 0.32)) * arcProgress;
+            const pUx = ox + dux * sz, pUy = oy + duy * sz, pCx = ox + (dux + dvx) * sz, pCy = oy + (duy + dvy) * sz, pVx = ox + dvx * sz, pVy = oy + dvy * sz;
+            ctx.fillStyle = `rgba(${matchaRgb}, 0.20)`; ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(pUx, pUy); ctx.lineTo(pCx, pCy); ctx.lineTo(pVx, pVy); ctx.closePath(); ctx.fill();
+            ctx.strokeStyle = pal.matcha; ctx.lineWidth = 1.75; ctx.lineJoin = "miter"; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(pUx, pUy); ctx.lineTo(pCx, pCy); ctx.lineTo(pVx, pVy); ctx.stroke();
+          } else {
+            const aU = Math.atan2(suy - oy, sux - ox), aV = Math.atan2(svy - oy, svx - ox);
+            let diff = aV - aU; while (diff <= -Math.PI) diff += Math.PI * 2; while (diff > Math.PI) diff -= Math.PI * 2;
+            if (Math.abs(Math.abs(diff) - Math.PI) < 1e-6 && Math.abs(aU) < 1e-6) diff = -Math.PI;
+            const rad = Math.max(8, Math.min(22, Math.min(sLenU, sLenV) * 0.36)) * arcProgress;
+            ctx.fillStyle = `rgba(${accentRgb}, 0.16)`; ctx.beginPath(); ctx.moveTo(ox, oy); ctx.arc(ox, oy, rad, aU, aU + diff, diff < 0); ctx.closePath(); ctx.fill();
+            ctx.strokeStyle = pal.isDark ? pal.accent : pal.accentDeep; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(ox, oy, rad, aU, aU + diff, diff < 0); ctx.stroke();
+          }
+          ctx.restore();
         }
       }
       if (Array.isArray(scene.vectors)) {
         /** @type {[number, number][]} */ const placed = [];
         for (const vec of scene.vectors) {
+          const vecAlpha = typeof vec.alpha === "number" ? Math.max(0, Math.min(1, vec.alpha)) : 1;
+          if (vecAlpha <= 1e-4) continue;
           const [sx0, sy0] = toScreen(vec.x0 || 0, vec.y0 || 0, b, w, h), [sx1, sy1] = toScreen(vec.x || 0, vec.y || 0, b, w, h);
+          ctx.save();
+          if (vecAlpha < 1) {
+            const prevAlpha = typeof ctx.globalAlpha === "number" ? ctx.globalAlpha : 1;
+            ctx.globalAlpha = prevAlpha * vecAlpha;
+          }
           drawArrow(sx0, sy0, sx1, sy1, vec.color || pal.accentDeep, Boolean(vec.dashed), 2.5, pal);
           if (vec.label) {
             const dx = sx1 - sx0, dy = sy1 - sy0, len = Math.hypot(dx, dy);
@@ -465,6 +567,7 @@
             placed.push([lx, ly]);
             drawHaloText(vec.label, lx, ly, vec.labelColor || vec.color || pal.accentInk, w, h, "center", undefined, pal.bg);
           }
+          ctx.restore();
         }
       }
     }
@@ -494,10 +597,13 @@
 
       if (isGrowthNext) {
         const fromB = currentScene.bounds || computeGrowthBounds(currentScene), toB = nextScene.bounds || computeGrowthBounds(nextScene);
+        const fromSimpleP = readSimpleCurveProgress(currentScene);
+        const toSimpleP = readSimpleCurveProgress(nextScene);
         morphFrom = {
           bounds: fromB,
           compoundPoints: (currentScene.compoundPoints || []).map((/** @type {any} */ p) => ({ ...p })),
-          simplePoints: (currentScene.simplePoints || []).map((/** @type {any} */ p) => ({ ...p }))
+          simplePoints: (currentScene.simplePoints || []).map((/** @type {any} */ p) => ({ ...p })),
+          simpleCurveProgress: fromSimpleP
         };
         const stepGrowth = (/** @type {number} */ now) => {
           const t = Math.min(1, (now - morphStart) / MORPH_MS);
@@ -505,14 +611,31 @@
             activeRafId = 0; morphFrom = null; currentScene = targetScene; drawScene(); return;
           }
           const e = 1 - Math.pow(1 - t, 3), lerp = (a, b) => a + (b - a) * e;
-          const nC = nextScene.compoundPoints || [], nS = nextScene.simplePoints || [];
+          const nC = nextScene.compoundPoints || [];
+          const nextSimpleRaw = Array.isArray(nextScene.simplePoints) && nextScene.simplePoints.length >= 2 ? nextScene.simplePoints : [];
           const fCL = Math.max(1, morphFrom.compoundPoints.length - 1), tCL = Math.max(1, nC.length - 1);
-          const fSL = Math.max(1, morphFrom.simplePoints.length - 1), tSL = Math.max(1, nS.length - 1);
+          const lerpedSimpleP = lerp(morphFrom.simpleCurveProgress, toSimpleP);
+          /** @type {any[]} */
+          let lerpedSimple = [];
+          if (lerpedSimpleP > 1e-4) {
+            const targetSimple = nextSimpleRaw.length >= 2 ? nextSimpleRaw : morphFrom.simplePoints;
+            if (morphFrom.simpleCurveProgress <= 1e-4 || morphFrom.simplePoints.length < 2) {
+              lerpedSimple = targetSimple.map((/** @type {any} */ tp) => ({ ...tp }));
+            } else {
+              const fSL = Math.max(1, morphFrom.simplePoints.length - 1), tSL = Math.max(1, targetSimple.length - 1);
+              lerpedSimple = targetSimple.map((/** @type {any} */ tp, /** @type {number} */ i) => ({
+                ...tp,
+                y: lerp(sampleSeriesY(morphFrom.simplePoints, (i / tSL) * fSL), tp.y)
+              }));
+            }
+          }
           currentScene = {
             ...nextScene,
             bounds: { xMin: 0, xMax: toB.xMax, yMin: 0, yMax: lerp(morphFrom.bounds.yMax, toB.yMax) },
+            showSimple: lerpedSimpleP > 1e-4,
+            simpleCurveProgress: lerpedSimpleP,
             compoundPoints: nC.map((/** @type {any} */ tp, /** @type {number} */ i) => ({ ...tp, y: lerp(sampleSeriesY(morphFrom.compoundPoints, (i / tCL) * fCL), tp.y) })),
-            simplePoints: nS.map((/** @type {any} */ tp, /** @type {number} */ i) => ({ ...tp, y: lerp(sampleSeriesY(morphFrom.simplePoints, (i / tSL) * fSL), tp.y) }))
+            simplePoints: lerpedSimple
           };
           drawScene();
           activeRafId = requestAnimationFrame(stepGrowth);
@@ -523,19 +646,47 @@
 
       const fromUC = readUnitCircleProgress(currentScene);
       const toUC = readUnitCircleProgress(nextScene);
+      const fromParaP = readParallelogramProgress(currentScene);
+      const toParaP = readParallelogramProgress(nextScene);
+      const fromHTP = readHeadToTailProgress(currentScene);
+      const toHTP = readHeadToTailProgress(nextScene);
+      const fromAngleGeo = resolveAngleArcGeometry(currentScene);
+      const fromAngleP = readAngleArcProgress(currentScene);
+      const toAngleP = readAngleArcProgress(nextScene);
       morphFrom = {
         bounds: currentScene.bounds || computeBounds(currentScene, sizeCache.cssW, sizeCache.cssH),
         vectors: (currentScene.vectors || []).map((/** @type {any} */ v) => ({ ...v })),
         unitCircleProgress: fromUC,
+        parallelogramProgress: fromParaP,
         parallelogram: currentScene.parallelogram
           ? { u: [currentScene.parallelogram.u[0], currentScene.parallelogram.u[1]], v: [currentScene.parallelogram.v[0], currentScene.parallelogram.v[1]] }
           : null,
+        headToTailProgress: fromHTP,
         headToTail: Array.isArray(currentScene.headToTail)
-          ? currentScene.headToTail.map((/** @type {any} */ seg) => ({ from: [seg.from[0], seg.from[1]], to: [seg.to[0], seg.to[1]], color: seg.color }))
-          : []
+          ? currentScene.headToTail.map((/** @type {any} */ seg) => ({
+            from: [seg.from[0], seg.from[1]],
+            to: [seg.to[0], seg.to[1]],
+            color: seg.color,
+            alpha: typeof seg.alpha === "number" ? seg.alpha : 1
+          }))
+          : [],
+        angleArcProgress: fromAngleP,
+        angleArc: fromAngleGeo
+          ? {
+            uId: fromAngleGeo.uId,
+            vId: fromAngleGeo.vId,
+            u: [fromAngleGeo.u[0], fromAngleGeo.u[1]],
+            v: [fromAngleGeo.v[0], fromAngleGeo.v[1]],
+            isOrthogonal: fromAngleGeo.isOrthogonal,
+            lockVectors: true
+          }
+          : null
       };
       const toB = nextScene.bounds || computeBounds(nextScene, sizeCache.cssW, sizeCache.cssH);
       const fromMap = new Map(morphFrom.vectors.map((/** @type {any} */ v) => [v.id, v]));
+      const nextVecs = Array.isArray(nextScene.vectors) ? nextScene.vectors : [];
+      const nextVecIds = new Set(nextVecs.map((/** @type {any} */ v) => v.id));
+      const departingVecs = morphFrom.vectors.filter((/** @type {any} */ fv) => !nextVecIds.has(fv.id));
       const stepFrame = (/** @type {number} */ now) => {
         const t = Math.min(1, (now - morphStart) / MORPH_MS);
         if (t >= 1) {
@@ -543,36 +694,101 @@
         }
         const e = 1 - Math.pow(1 - t, 3), lerp = (a, b) => a + (b - a) * e;
         const lerpedUC = lerp(morphFrom.unitCircleProgress, toUC);
+        const lerpedParaP = lerp(morphFrom.parallelogramProgress, toParaP);
         let lerpedPara = null;
-        if (nextScene.parallelogram) {
+        if (nextScene.parallelogram && toParaP > 1e-4) {
           const fp = morphFrom.parallelogram || { u: [0, 0], v: [0, 0] };
           const tp = nextScene.parallelogram;
           lerpedPara = {
             u: [lerp(fp.u[0], tp.u[0]), lerp(fp.u[1], tp.u[1])],
             v: [lerp(fp.v[0], tp.v[0]), lerp(fp.v[1], tp.v[1])]
           };
+        } else if (morphFrom.parallelogram && lerpedParaP > 1e-4) {
+          const fp = morphFrom.parallelogram;
+          lerpedPara = {
+            u: [lerp(fp.u[0], 0), lerp(fp.u[1], 0)],
+            v: [lerp(fp.v[0], 0), lerp(fp.v[1], 0)]
+          };
         }
-        const lerpedHeadToTail = Array.isArray(nextScene.headToTail)
-          ? nextScene.headToTail.map((/** @type {any} */ seg, /** @type {number} */ idx) => {
-            const fs = morphFrom.headToTail[idx] || { from: [0, 0], to: [0, 0] };
+        const lerpedHTP = lerp(morphFrom.headToTailProgress, toHTP);
+        const nextHT = Array.isArray(nextScene.headToTail) && toHTP > 1e-4 ? nextScene.headToTail : [];
+        /** @type {any[]} */
+        let lerpedHeadToTail = [];
+        if (nextHT.length > 0) {
+          lerpedHeadToTail = nextHT.map((/** @type {any} */ seg, /** @type {number} */ idx) => {
+            const fs = morphFrom.headToTail[idx] || { from: [0, 0], to: [0, 0], alpha: 0 };
+            const startAlpha = morphFrom.headToTail[idx]
+              ? (typeof fs.alpha === "number" ? fs.alpha : 1)
+              : (morphFrom.headToTailProgress <= 1e-4 ? 1 : 0);
             return {
               ...seg,
               from: [lerp(fs.from[0], seg.from[0]), lerp(fs.from[1], seg.from[1])],
-              to: [lerp(fs.to[0], seg.to[0]), lerp(fs.to[1], seg.to[1])]
+              to: [lerp(fs.to[0], seg.to[0]), lerp(fs.to[1], seg.to[1])],
+              alpha: lerp(startAlpha, 1)
             };
-          })
-          : nextScene.headToTail;
+          });
+          for (let idx = nextHT.length; idx < morphFrom.headToTail.length; idx++) {
+            const fs = morphFrom.headToTail[idx];
+            const segAlpha = lerp(typeof fs.alpha === "number" ? fs.alpha : 1, 0);
+            if (segAlpha > 1e-4) {
+              lerpedHeadToTail.push({
+                ...fs,
+                from: [lerp(fs.from[0], 0), lerp(fs.from[1], 0)],
+                to: [lerp(fs.to[0], 0), lerp(fs.to[1], 0)],
+                alpha: segAlpha
+              });
+            }
+          }
+        } else if (morphFrom.headToTail.length > 0 && lerpedHTP > 1e-4) {
+          lerpedHeadToTail = morphFrom.headToTail.map((/** @type {any} */ fs) => ({
+            ...fs,
+            from: [lerp(fs.from[0], 0), lerp(fs.from[1], 0)],
+            to: [lerp(fs.to[0], 0), lerp(fs.to[1], 0)],
+            alpha: typeof fs.alpha === "number" ? fs.alpha : 1
+          }));
+        }
+        const lerpedAngleP = lerp(morphFrom.angleArcProgress, toAngleP);
+        let lerpedAngleArc = null;
+        if (toAngleP > 1e-4 && nextScene.angleArc) {
+          lerpedAngleArc = nextScene.angleArc;
+        } else if (morphFrom.angleArc && lerpedAngleP > 1e-4) {
+          lerpedAngleArc = morphFrom.angleArc;
+        }
+        const lerpedVectors = nextVecs.map((/** @type {any} */ tv) => {
+          const fv = fromMap.get(tv.id);
+          if (!fv) {
+            return { ...tv, x0: lerp(0, tv.x0 || 0), y0: lerp(0, tv.y0 || 0), x: lerp(0, tv.x || 0), y: lerp(0, tv.y || 0), alpha: lerp(0, 1) };
+          }
+          const startAlpha = typeof fv.alpha === "number" ? fv.alpha : 1;
+          return { ...tv, x0: lerp(fv.x0 || 0, tv.x0 || 0), y0: lerp(fv.y0 || 0, tv.y0 || 0), x: lerp(fv.x || 0, tv.x || 0), y: lerp(fv.y || 0, tv.y || 0), alpha: lerp(startAlpha, 1) };
+        });
+        for (let i = 0; i < departingVecs.length; i++) {
+          const fv = departingVecs[i];
+          const depAlpha = lerp(typeof fv.alpha === "number" ? fv.alpha : 1, 0);
+          if (depAlpha > 1e-4) {
+            lerpedVectors.push({
+              ...fv,
+              x0: lerp(fv.x0 || 0, 0),
+              y0: lerp(fv.y0 || 0, 0),
+              x: lerp(fv.x || 0, 0),
+              y: lerp(fv.y || 0, 0),
+              alpha: depAlpha,
+              _departing: true
+            });
+          }
+        }
         currentScene = {
           ...nextScene,
           bounds: { xMin: lerp(morphFrom.bounds.xMin, toB.xMin), xMax: lerp(morphFrom.bounds.xMax, toB.xMax), yMin: lerp(morphFrom.bounds.yMin, toB.yMin), yMax: lerp(morphFrom.bounds.yMax, toB.yMax) },
           unitCircle: lerpedUC > 1e-4,
           unitCircleProgress: lerpedUC,
           parallelogram: lerpedPara,
+          parallelogramProgress: lerpedParaP,
           headToTail: lerpedHeadToTail,
-          vectors: (nextScene.vectors || []).map((/** @type {any} */ tv) => {
-            const fv = fromMap.get(tv.id) || { x0: 0, y0: 0, x: 0, y: 0 };
-            return { ...tv, x0: lerp(fv.x0 || 0, tv.x0 || 0), y0: lerp(fv.y0 || 0, tv.y0 || 0), x: lerp(fv.x || 0, tv.x || 0), y: lerp(fv.y || 0, tv.y || 0) };
-          })
+          headToTailProgress: lerpedHTP,
+          angleArc: lerpedAngleArc,
+          angleArcProgress: lerpedAngleP,
+          vectors: lerpedVectors
         };
         drawScene();
         activeRafId = requestAnimationFrame(stepFrame);
