@@ -43,8 +43,8 @@
       topics: "Vector arithmetic, parallelism, linear combinations, dot products, norms, angles, vector inequalities, and vector expressions.",
       bullets: Object.freeze([
         "Switch between Operations, Linear Combination, and Expression at the top of the panel.",
-        "Enter 2D, 3D, or 4D components, or click Preset to cycle through five sample problems covering orthogonal vectors, scaling with radicals, and linear combination checks.",
-        "For 2D vectors, toggle Unit Circle, Parallelogram, Head-to-Tail, and Angle Arc on the Cartesian Plane to see the geometry alongside the exact answers."
+        "Enter 1D to 6D components, or click Preset to cycle through five sample problems covering orthogonal vectors, scaling with radicals, and linear combination checks.",
+        "For 2D vectors, toggle Parallelogram, Head-to-Tail, and Unit Circle on the Cartesian Plane while the angle arc and right-angle marker display automatically alongside the exact answers."
       ])
     }),
     Object.freeze({
@@ -62,7 +62,7 @@
       label: "Gauss-Jordan",
       topics: "Row echelon form, reduced row echelon form, echelon checking, linear systems, matrix inversion, elementary matrix factorization, and homogeneous systems.",
       bullets: Object.freeze([
-        "Pick a mode from the top bar: REF / RREF, Linear System, Matrix Inverse, Solve via Inverse, Factorization, or Homogeneous, then enter values or load a preset.",
+        "Pick a mode from the top bar: Linear System, Echelon Audit, Homogeneous, Matrix Inverse, or Elementary Factorization, then enter values or load a preset.",
         "Watch each elementary row operation one move at a time in Stage View, or switch to Full Proof to read every step from start to finish.",
         "Inconsistent systems and singular matrices stop at the exact row that causes the contradiction and highlight it in place."
       ])
@@ -74,7 +74,7 @@
       bullets: Object.freeze([
         "Choose one of the three determinant methods: 3\u00D73 Diagonal, Permutation & Inversion, or Triangular Reduction.",
         "3\u00D73 Diagonal extends the matrix into a 3\u00D75 display and pairs the downward and upward diagonal products.",
-        "Permutation & Inversion lists every nonzero permutation with its inversion count and sign up to 5\u00D75.",
+        "Permutation & Inversion lists every nonzero permutation with its inversion count and sign up to 6\u00D76.",
         "Triangular Reduction steps through row and column operations while tracking the outside factor to the left of the determinant bars."
       ])
     }),
@@ -108,7 +108,7 @@
       contribution: "Matrix Operations, Matrix Powers, Classifications, and Matrix Input",
       details: Object.freeze([
         "Implemented exact rational matrix addition, subtraction, linear combinations, multiplication, transposition, identity generation, and whole-number matrix powers up to the twelfth power.",
-        "Built non-exclusive matrix property detection that evaluates square, zero, identity, diagonal, symmetric, skew-symmetric, upper triangular, and lower triangular traits independently.",
+        "Built non-exclusive matrix property detection that evaluates square, zero, identity, diagonal, symmetric, upper triangular, and lower triangular traits independently.",
         "Designed the interactive matrix editor with zero-blink in-place resizing from 1\u00D71 to 6\u00D76, smooth bracket expansion, keyboard arrow-cell navigation, and cross-tab matrix forwarding."
       ])
     }),
@@ -134,7 +134,7 @@
       name: "Ingalla, Gian Cedric",
       contribution: "Determinants and Step-by-Step Verification",
       details: Object.freeze([
-        "Implemented all three course-approved determinant methods without cofactor expansion: extended 3\u00D75 diagonal products, full permutation and inversion-count expansion up to 5\u00D75, and triangular reduction.",
+        "Implemented all three course-approved determinant methods without cofactor expansion: extended 3\u00D75 diagonal products, full permutation and inversion-count expansion up to 6\u00D76, and triangular reduction.",
         "Built unit-pivot prioritization across both row and column swaps to minimize fraction growth during triangular reduction while tracking the live outside scalar multiplier at every step.",
         "Verified invariant consistency across all methods, confirming exact preservation of determinant scaling rules, multiplicative identities, and early zero-pivot detection."
       ])
@@ -147,7 +147,7 @@
         "Implemented square-free integer factorization and denominator rationalization so vector norms, unit vectors, and rescaled vectors remain in exact radical form whenever possible, automatically combining like radicals and falling back cleanly to four-decimal precision only for incompatible radical sums.",
         "Designed a recursive-descent expression evaluator supporting linear combinations, nested Euclidean norms, dot products, whole-number exponents, cross-dimension subexpressions, and algebraic type checking that separates scalars from vectors and rejects invalid forms such as scalar-vector addition or negative vector exponents.",
         "Formulated compound and simple interest schedules as an exact two-by-two state-transition matrix system tracking principal and accrued interest over horizons up to fifty years, verifying transition determinant invariants alongside isolated single-year deposit overrides that leave later scheduled deposits unchanged.",
-        "Curated all thirty course-aligned sample problems verified directly against lecture and midterm solutions, backed by an automated mathematical verification suite testing over a hundred seeded algebraic laws including RREF idempotence, matrix invertibility, elementary factorization reconstruction, Rank-Nullity, Cauchy-Schwarz, Triangle and Pythagorean inequalities, and determinant scaling invariants.",
+        "Curated all thirty-five course-aligned sample problems verified directly against lecture and midterm solutions, backed by an automated mathematical verification suite testing over a hundred seeded algebraic laws including RREF idempotence, matrix invertibility, elementary factorization reconstruction, Rank-Nullity, Cauchy-Schwarz, Triangle and Pythagorean inequalities, and determinant scaling invariants.",
         "Built the timeline and transition system driving vertical odometer value updates, over-under row and column swap choreography, diagonal ripple clears, smooth geometric canvas morphing, and offline procedural audio feedback while keeping every intermediate matrix state mathematically faithful."
       ])
     })
@@ -593,6 +593,10 @@
     if (closeModalRef) closeModalRef(true, true);
   }
 
+  function onTabActivate() {
+    if (closeModalRef) closeModalRef(false, false);
+  }
+
   function onTabDeactivate() {
     if (closeModalRef) closeModalRef(false, false);
   }
@@ -607,6 +611,7 @@
     WORKSPACE_GUIDES,
     GROUP_MEMBERS,
     init,
+    onTabActivate,
     onEscape,
     onTabDeactivate,
     isModalOpen

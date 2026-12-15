@@ -143,6 +143,7 @@
     const viewport = canvas2d.createViewport(canvasFrame, canvasEl);
     /** @type {HTMLInputElement[][]} */ let cellGrid = [];
     /** @type {HTMLInputElement | null} */ let exprInputEl = null;
+    /** @type {"ops" | "combo" | "expr" | null} */ let pendingClearMode = null;
     const activeState = () => (state.mode === "ops" ? state.ops : (state.mode === "combo" ? state.combo : state.expr));
     const glide = (/** @type {HTMLElement | null} */ node, /** @type {() => void} */ fn) => {
       if (main && typeof main.animateHeight === "function") main.animateHeight(node, fn);
@@ -170,7 +171,7 @@
       inp.addEventListener("blur", () => { inp.value = inp.value.trim(); onChange(inp.value); });
       inp.addEventListener("input", () => { onChange(inp.value); inp.classList.remove("lass-cell-error"); markStale(); });
       inp.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") { e.preventDefault(); solveCurrent(true, true); }
+        if (e.key === "Enter") { e.preventDefault(); if (solveCurrent(true, true) && root.LASS && root.LASS.sfx) root.LASS.sfx.solve(); }
         else if (e.key === "ArrowUp" && rowIdx > 0) { e.preventDefault(); cellGrid[colIdx][rowIdx - 1].focus(); }
         else if (e.key === "ArrowDown" && rowIdx + 1 < cellGrid[colIdx].length) { e.preventDefault(); cellGrid[colIdx][rowIdx + 1].focus(); }
         else if (e.key === "ArrowLeft" && inp.selectionStart === 0 && inp.selectionEnd === 0 && colIdx > 0) { e.preventDefault(); cellGrid[colIdx - 1][Math.min(rowIdx, cellGrid[colIdx - 1].length - 1)].focus(); }
@@ -218,7 +219,7 @@
           exprLbl.htmlFor = "lass-vec-expr-input"; exprInp.value = state.expr.expression;
           exprInp.addEventListener("input", () => { state.expr.expression = exprInp.value; exprInp.classList.remove("lass-cell-error"); markStale(); });
           exprInp.addEventListener("blur", () => { exprInp.value = exprInp.value.trim(); state.expr.expression = exprInp.value; });
-          exprInp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); solveCurrent(true, true); } });
+          exprInp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); if (solveCurrent(true, true) && root.LASS && root.LASS.sfx) root.LASS.sfx.solve(); } });
           exprInputEl = exprInp; field.append(exprLbl, exprInp);
           editorsArea.append(row, field, el("div", "lass-input-hint", "Use +, \u2212, *, /, ^, (u.v)w, and ||u|| \u00B7 Powers 0 to 12 \u00B7 Enter to Solve"));
         }
@@ -231,6 +232,7 @@
     }
 
     function solveCurrent(animate, pulseDock) {
+      pendingClearMode = null;
       for (const col of cellGrid) for (const inp of col) inp.classList.remove("lass-cell-error");
       if (exprInputEl) exprInputEl.classList.remove("lass-cell-error");
       if (main) main.clearToast();
@@ -319,7 +321,11 @@
         }
         if (state.mode === "expr") {
           const { expr, res } = state.expr.solved, typeEl = el("span", "lass-result-value");
-          addRow(dockBody, "Expression", el("span", "lass-result-value", fmtNum(expr)));
+          const exprValEl = el("span", "lass-result-value");
+          const sr = root.LASS && root.LASS.stepRenderer;
+          if (sr && typeof sr.renderMathText === "function") exprValEl.appendChild(sr.renderMathText(fmtNum(expr)));
+          else exprValEl.textContent = fmtNum(expr);
+          addRow(dockBody, "Expression", exprValEl);
           if (res.kind === "scalar") typeEl.textContent = "Scalar"; else { typeEl.appendChild(document.createTextNode("Vector in ")); appendSup(typeEl, "\u211D", res.dim); }
           addRow(dockBody, "Result Type", typeEl, res.isRational ? badge("Exact Rational", "matcha") : (res.isExact ? badge("Exact Radical", "matcha") : badge("Numeric Approximation (4 Decimal Places)")));
           addRow(dockBody, "Value", res.kind === "scalar" ? el("span", "lass-result-value", res.isFallback ? fmtDec(res.approx) : fmtRad(res.text)) : buildVecVal(res.components, (c) => (c.isFallback ? fmtDec(c.approx) : fmtRad(c))));
@@ -409,16 +415,35 @@
       }, { animate });
     }
 
+    function commitPendingClear() {
+      const clearedMode = pendingClearMode;
+      if (clearedMode === null) return;
+      pendingClearMode = null;
+      if (clearedMode === "expr") {
+        state.expr.solved = null; state.expr.stale = false;
+        if (state.mode === "expr") {
+          if (main) main.clearToast();
+          renderDock(); renderCanvas(false);
+        }
+      } else if (clearedMode === state.mode) {
+        solveCurrent(false, false);
+      } else {
+        state[clearedMode].stale = true;
+      }
+    }
+
     function syncTabAria() { for (const m of modes) { const act = m.id === state.mode; pillBtns[m.id].classList.toggle("is-active", act); pillBtns[m.id].setAttribute("aria-selected", String(act)); pillBtns[m.id].tabIndex = act ? 0 : -1; } grid.setAttribute("aria-labelledby", `lass-vec-tab-${state.mode}`); }
     function switchMode(nextMode) {
       if (state.mode === nextMode) return;
       if (root.LASS && root.LASS.matrixMotion) root.LASS.matrixMotion.cancel(editorsArea);
+      if (pendingClearMode !== null) commitPendingClear();
       state.mode = nextMode; syncTabAria(); renderEditors(true);
       if (root.LASS && root.LASS.sfx) root.LASS.sfx.tab();
       if (activeState().solved) { renderDock(); renderCanvas(false); } else solveCurrent(false, false);
     }
     function changeDim(delta) {
       const st = activeState(), next = Math.max(1, Math.min(6, st.dim + delta)); if (next === st.dim) return; st.dim = next;
+      pendingClearMode = null;
       if (root.LASS && root.LASS.matrixMotion) root.LASS.matrixMotion.cancel(editorsArea);
       if (state.mode === "ops") { state.ops.u = resizeArr(state.ops.u, next); state.ops.v = resizeArr(state.ops.v, next); }
       else if (state.mode === "combo") { state.combo.generators = state.combo.generators.map((g) => resizeArr(g, next)); state.combo.target = resizeArr(state.combo.target, next); }
@@ -427,10 +452,11 @@
     }
 
     dimStp.dec.addEventListener("click", () => changeDim(-1)); dimStp.inc.addEventListener("click", () => changeDim(1));
-    genStp.dec.addEventListener("click", () => { if (state.combo.k > 1) { if (root.LASS && root.LASS.matrixMotion) root.LASS.matrixMotion.cancel(editorsArea); state.combo.k--; markStale(); renderEditors(true); } });
-    genStp.inc.addEventListener("click", () => { if (state.combo.k < 5) { if (root.LASS && root.LASS.matrixMotion) root.LASS.matrixMotion.cancel(editorsArea); state.combo.k++; while (state.combo.generators.length < state.combo.k) state.combo.generators.push(resizeArr([], state.combo.dim)); markStale(); renderEditors(true); } });
+    genStp.dec.addEventListener("click", () => { if (state.combo.k > 1) { pendingClearMode = null; if (root.LASS && root.LASS.matrixMotion) root.LASS.matrixMotion.cancel(editorsArea); state.combo.k--; markStale(); renderEditors(true); } });
+    genStp.inc.addEventListener("click", () => { if (state.combo.k < 5) { pendingClearMode = null; if (root.LASS && root.LASS.matrixMotion) root.LASS.matrixMotion.cancel(editorsArea); state.combo.k++; while (state.combo.generators.length < state.combo.k) state.combo.generators.push(resizeArr([], state.combo.dim)); markStale(); renderEditors(true); } });
     solveBtn.addEventListener("click", () => { if (solveCurrent(true, true) && root.LASS && root.LASS.sfx) root.LASS.sfx.solve(); });
     presetBtn.addEventListener("click", () => {
+      pendingClearMode = null;
       if (root.LASS && root.LASS.matrixMotion) root.LASS.matrixMotion.cancel(editorsArea);
       if (root.LASS && root.LASS.sfx) root.LASS.sfx.preset();
       const grp = state.mode === "expr" ? "innerProduct" : "vectors", st = activeState(), nextIdx = st.edited ? st.presetIdx : (st.presetIdx + 1) % presets.getPresetCount(grp), p = presets.getPreset(grp, nextIdx), dimChanged = st.dim !== p.dim;
@@ -470,6 +496,7 @@
         if (exprInputEl) targets.push({ el: exprInputEl, r: st.dim, c: 0, nextVal: "" });
       }
       const finishClear = () => {
+        pendingClearMode = null;
         if (state.mode === "expr") {
           state.expr.solved = null; state.expr.stale = false;
           if (main) main.clearToast();
@@ -480,8 +507,10 @@
         }
       };
       if (motion && typeof motion.waveClear === "function" && targets.length > 0) {
+        pendingClearMode = /** @type {"ops" | "combo" | "expr"} */ (state.mode);
         motion.waveClear(editorsArea, [], { targets, silentSfx: true, onSettled: finishClear });
       } else {
+        pendingClearMode = null;
         renderEditors(false);
         finishClear();
       }
@@ -494,6 +523,7 @@
       onTabActivate: () => viewport.onTabActivate(),
       onTabDeactivate: () => {
         if (root.LASS && root.LASS.matrixMotion) root.LASS.matrixMotion.cancel(editorsArea);
+        if (pendingClearMode !== null) commitPendingClear();
         viewport.cancelMorph(true);
       }
     });

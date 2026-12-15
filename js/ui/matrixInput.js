@@ -316,7 +316,12 @@
       const targetC = opts.lockSquare ? targetR : clampInt(nextC, MIN_DIM, MAX_DIM);
       if (targetR === rows && targetC === cols && inputs.length === rows) return;
       const nextVals = Array.from({ length: targetR }, (_, r) =>
-        Array.from({ length: targetC }, (__, c) => (r < inputs.length && c < (inputs[0] ? inputs[0].length : 0) ? inputs[r][c].value : "0"))
+        Array.from({ length: targetC }, (__, c) => {
+          if (pendingValues && pendingValues[r] && pendingValues[r][c] !== undefined) {
+            return String(pendingValues[r][c]);
+          }
+          return r < inputs.length && c < (inputs[0] ? inputs[0].length : 0) ? inputs[r][c].value : "0";
+        })
       );
       patchGrid(nextVals, Boolean(!cfg || cfg.animate !== false));
       if (cfg && cfg.triggerEdit) notifyEdit();

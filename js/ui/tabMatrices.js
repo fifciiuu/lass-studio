@@ -67,7 +67,7 @@
     inp.addEventListener("focus", () => inp.select());
     inp.addEventListener("blur", () => { inp.value = inp.value.trim(); });
     inp.addEventListener("input", () => { inp.classList.remove("lass-cell-error"); onUserEdit(); });
-    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); inp.value = inp.value.trim(); solve(true); } });
+    inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); inp.value = inp.value.trim(); if (solve(true) && root.LASS && root.LASS.sfx) root.LASS.sfx.solve(); } });
     return inp;
   }
 
@@ -302,6 +302,7 @@
 
   /** @param {number} idx @param {boolean} animate */
   function loadPresetAt(idx, animate) {
+    if (root.LASS && root.LASS.matrixMotion && st.combParamsEl) root.LASS.matrixMotion.cancel(st.combParamsEl);
     const count = root.LASS.presets.getPresetCount("matrices"), p = root.LASS.presets.getPreset("matrices", idx);
     st.presetIdx = idx; st.edited = false; st.combOp = "+";
     const apply = () => {
@@ -350,6 +351,8 @@
   function receiveMatrix(M) {
     if (!st.mounted || !st.inputA) return;
     const valid = root.LASS.matrices.validateMatrix(M, { maxRows: 6, maxCols: 6 });
+    st.edited = true;
+    if (st.rail && st.rail.captionEl) st.rail.captionEl.textContent = "Received Matrix";
     glide(st.inputCard, () => {
       if (st.mode === "identity") setMode("classify", false);
       clearAllErrors(); root.LASS.main.clearToast(); st.inputA.setMatrix(valid, { animate: true });
@@ -407,8 +410,8 @@
     cWrap.append(el("span", "lass-stepper-label", "Scalar c"), st.cInput); dWrap.append(el("span", "lass-stepper-label", "Scalar d"), st.dInput);
     st.combParamsEl.append(cWrap, opBar, dWrap);
 
-    st.inputA = matrixInput.createMatrixInput({ name: "Matrix A", rows: 2, cols: 2, onEdit: onUserEdit, onSolve: () => solve(true) });
-    st.inputB = matrixInput.createMatrixInput({ name: "Matrix B", rows: 2, cols: 2, onEdit: onUserEdit, onSolve: () => solve(true) });
+    st.inputA = matrixInput.createMatrixInput({ name: "Matrix A", rows: 2, cols: 2, onEdit: onUserEdit, onSolve: () => { if (solve(true) && root.LASS && root.LASS.sfx) root.LASS.sfx.solve(); } });
+    st.inputB = matrixInput.createMatrixInput({ name: "Matrix B", rows: 2, cols: 2, onEdit: onUserEdit, onSolve: () => { if (solve(true) && root.LASS && root.LASS.sfx) root.LASS.sfx.solve(); } });
     st.editHintEl = el("div", "lass-input-hint", "Integers, decimals, or fractions \u00b7 Arrow keys \u00b7 Enter to Solve");
     st.idNoteEl = el("div", "lass-input-hint", "Constructs the exact n \u00d7 n identity matrix with 1 on the main diagonal and 0 elsewhere.");
     editors.append(st.combParamsEl, st.inputA.root, st.inputB.root, st.editHintEl, st.idNoteEl);

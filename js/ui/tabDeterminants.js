@@ -571,6 +571,34 @@
     if (st.mode === "diagonal3x3" && st.matrixA && st.matrixA.getDimensions().rows !== 3) {
       st.mode = "reduction";
       syncModePillsAndCards();
+      if (st.stageCtrl) {
+        const rawVals = st.matrixA.getRawValues();
+        const parser = L().parser;
+        const snapMatrix = rawVals.map((/** @type {string[]} */ row) =>
+          row.map((cell) => {
+            const trimmed = String(cell || "").trim();
+            if (!trimmed) return "0";
+            if (parser && typeof parser.parse === "function") {
+              try { return parser.parse(trimmed); } catch (_err) { /* keep draft string */ }
+            }
+            return trimmed;
+          })
+        );
+        st.stageCtrl.setSteps([{
+          opLabel: "Initial Matrix",
+          plainOp: "Initial matrix",
+          opType: "INIT",
+          opMeta: { kind: "INIT", i: 0 },
+          matrix: snapMatrix,
+          splitCol: null,
+          factor: 1,
+          changedRows: [],
+          changedCols: [],
+          culpritRows: [],
+          culpritCols: [],
+          note: "Matrix resized \u2014 click Solve to run Triangular Reduction."
+        }], { bracket: "det" });
+      }
     }
     setStale(true);
   }
@@ -795,7 +823,7 @@
       cols: 3,
       lockSquare: true,
       onEdit: handleEdit,
-      onSolve: solve
+      onSolve: () => { if (solve() && L().sfx) L().sfx.solve(); }
     });
     st.matrixA.gridEl.addEventListener("focusout", (e) => {
       if (e.target instanceof HTMLInputElement && !e.target.readOnly) commitBadgeIfValid();

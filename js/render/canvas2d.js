@@ -87,6 +87,8 @@
     const abs = Math.abs(v), sign = v < 0 ? "\u2212" : "";
     /** @param {number} s @param {string} u */
     const c = (s, u) => `${sign}${s >= 100 ? Math.round(s) : Math.round(s * 10) / 10}${u}`;
+    if (abs >= 1e18) return `${sign}${abs.toExponential(1).replace("+", "")}`;
+    if (abs >= 1e15) return c(abs / 1e15, "Q");
     if (abs >= 1e12) return c(abs / 1e12, "T");
     if (abs >= 1e9) return c(abs / 1e9, "B");
     if (abs >= 1e6) return c(abs / 1e6, "M");

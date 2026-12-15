@@ -124,7 +124,9 @@
     const motion = getMotion();
     /** @type {number[] | undefined} */
     let maxChars;
+    let hasColSwap = false;
     for (let i = 0; i < steps.length; i++) {
+      if (steps[i] && steps[i].opType === "COL_SWAP") hasColSwap = true;
       const strMat = renderer
         ? renderer.formatMatrixStrings(steps[i].matrix)
         : steps[i].matrix.map((row) => row.map((c) => String(c)));
@@ -140,7 +142,15 @@
         }
       }
     }
-    return maxChars || [];
+    if (!maxChars) return [];
+    if (hasColSwap && maxChars.length > 1) {
+      let globalMax = 1;
+      for (let c = 0; c < maxChars.length; c++) {
+        if (maxChars[c] > globalMax) globalMax = maxChars[c];
+      }
+      return maxChars.map(() => globalMax);
+    }
+    return maxChars;
   }
 
   /**
@@ -568,6 +578,25 @@
       isAnimating = false;
       const motion = getMotion();
       if (liveGridEl && motion && typeof motion.cancel === "function") motion.cancel(liveGridEl);
+      const curStep = steps[currentStepIndex] || null;
+      if (curStep) {
+        const renderer = getRenderer();
+        const isFinal = currentStepIndex >= steps.length - 1;
+        if (renderer && liveGridEl) {
+          const isDetResultDiag = bracket === "det" &&
+            curStep.opType === "RESULT" &&
+            (!curStep.culpritCols || curStep.culpritCols.length === 0) &&
+            (!curStep.culpritRows || curStep.culpritRows.length === 0);
+          renderer.applyCellHighlights(liveGridEl, {
+            culpritRows: curStep.culpritRows,
+            culpritCols: curStep.culpritCols,
+            culpritColsFromDiag: bracket === "det",
+            highlightDiagonal: isDetResultDiag,
+            highlightChanged: false
+          });
+        }
+        syncCompletionAura(curStep, isFinal, false);
+      }
       syncControls();
     }
 

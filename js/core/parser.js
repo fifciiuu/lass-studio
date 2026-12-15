@@ -71,6 +71,8 @@
           if (src[i] === ".") throw createError(ERROR_CODES.INVALID_INPUT, "Malformed decimal literal.");
         }
         tokens.push({ type: "NUMBER", value: src.slice(start, i), pos: start });
+      } else if (ch === "\u00B7" || ch === "\u22C5") {
+        tokens.push({ type: "DOT", value: ".", pos: i++ });
       } else if (ch === ".") {
         const prev = tokens[tokens.length - 1];
         if ((!prev || (prev.type !== "IDENT" && prev.type !== "RPAREN")) && i + 1 < src.length && /\d/.test(src[i + 1])) {

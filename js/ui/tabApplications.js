@@ -91,7 +91,7 @@
     }
   }
 
-  let initialized = false, compareSimple = true, presetIndex = 0, isStale = false, isEdited = false, popoverToken = 0, overridesListOpen = false, keyboardYear = 0;
+  let initialized = false, compareSimple = true, presetIndex = 0, isStale = false, isEdited = false, clearWavePending = false, popoverToken = 0, overridesListOpen = false, keyboardYear = 0;
   /** @type {any} */ let viewport = null, currentSim = null;
   let committedParams = { P_0: "5000", rPct: "6", D: "1200", Delta: "0", N: "10" };
   /** @type {Record<string, string>} */ let overrides = {};
@@ -509,8 +509,10 @@
 
   /** Sweep-validate all 5 global inputs, prune overrides > N, simulate, and refresh UI. @param {{ animate?: boolean, pulse?: boolean }} [opts] */
   function runSimulationFromInputs(opts) {
-    const { applications: apps, parser, main } = getLass();
+    const { applications: apps, parser, main, matrixMotion } = getLass();
     if (!apps || !parser) return false;
+    clearWavePending = false;
+    if (matrixMotion && dom.fieldsGrid) matrixMotion.cancel(dom.fieldsGrid);
     for (const k of Object.keys(fieldInputs)) fieldInputs[k].classList.remove("lass-cell-error");
     const L = apps.LIMITS;
     const specs = [
@@ -611,8 +613,10 @@
   }
 
   function applyPreset(idx, animate) {
-    const { presets } = getLass();
+    const { presets, matrixMotion } = getLass();
     if (!presets) return;
+    clearWavePending = false;
+    if (matrixMotion && dom.fieldsGrid) matrixMotion.cancel(dom.fieldsGrid);
     const count = Math.max(1, presets.getPresetCount("applications"));
     presetIndex = ((idx % count) + count) % count;
     isEdited = false;
@@ -651,12 +655,17 @@
       { el: fieldInputs.N, r: 2, c: 0, nextVal: DEFAULT_CLEAR_N }
     ];
     if (motion && typeof motion.waveClear === "function" && dom.fieldsGrid) {
+      clearWavePending = true;
       motion.waveClear(dom.fieldsGrid, [["0", "0"], ["0", "0"], [DEFAULT_CLEAR_N]], {
         targets,
         silentSfx: true,
-        onSettled: () => { runSimulationFromInputs({ animate: true, pulse: true }); }
+        onSettled: () => {
+          clearWavePending = false;
+          runSimulationFromInputs({ animate: true, pulse: true });
+        }
       });
     } else {
+      clearWavePending = false;
       fieldInputs.P_0.value = "0"; fieldInputs.rPct.value = "0"; fieldInputs.D.value = "0";
       fieldInputs.Delta.value = "0"; fieldInputs.N.value = DEFAULT_CLEAR_N;
       runSimulationFromInputs({ animate: true, pulse: true });
@@ -667,8 +676,6 @@
   function buildSingletonPopover() {
     const pop = /** @type {HTMLDivElement} */ (el("div", "lass-point-popover"));
     pop.setAttribute("role", "dialog"); pop.setAttribute("aria-label", "Year Deposit Inspector"); pop.setAttribute("aria-hidden", "true");
-    pop.addEventListener("click", (e) => e.stopPropagation());
-    pop.addEventListener("pointerdown", (e) => e.stopPropagation());
 
     const head = el("div", "lass-popover-head");
     const titleGroup = el("div", "lass-popover-title-group");
@@ -792,8 +799,8 @@
       const inp = createTextInput(fs.id, fs.title, "lass-cell-input lass-apps-input");
       inp.addEventListener("focus", () => inp.select());
       inp.addEventListener("blur", () => { inp.value = inp.value.trim(); });
-      inp.addEventListener("input", () => { inp.classList.remove("lass-cell-error"); isEdited = true; if (dom.presetCaption) dom.presetCaption.textContent = "Custom"; closePopover(true); setStale(true); });
-      inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); runSimulationFromInputs({ animate: true, pulse: true }); } });
+      inp.addEventListener("input", () => { inp.classList.remove("lass-cell-error"); isEdited = true; if (dom.presetCaption) dom.presetCaption.textContent = "Custom"; closePopover(true); closeOverridesPopover(true); setStale(true); });
+      inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); if (runSimulationFromInputs({ animate: true, pulse: true }) && getLass().sfx) getLass().sfx.solve(); } });
       fieldInputs[fs.key] = inp;
       field.append(labelRow, inp);
       fieldsGrid.appendChild(field);
@@ -898,7 +905,9 @@
     sectionEl.appendChild(grid);
 
     if (typeof document !== "undefined") {
-      document.addEventListener("click", () => {
+      document.addEventListener("click", (e) => {
+        const target = /** @type {any} */ (e && e.target);
+        if (target && typeof target.closest === "function" && target.closest(".lass-point-popover")) return;
         if (overridesListOpen) closeOverridesPopover(false);
       });
     }
@@ -920,9 +929,14 @@
   }
 
   function onTabDeactivate() {
+    const wasClearing = clearWavePending;
+    clearWavePending = false;
+    const motion = getLass().matrixMotion;
+    if (motion && dom.fieldsGrid) motion.cancel(dom.fieldsGrid);
     closePopover(true);
     closeOverridesPopover(true);
     if (viewport && typeof viewport.cancelMorph === "function") viewport.cancelMorph(true);
+    if (wasClearing) runSimulationFromInputs({ animate: false, pulse: false });
   }
 
   function onEscape() {

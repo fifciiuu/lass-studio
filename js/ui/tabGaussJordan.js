@@ -824,7 +824,7 @@
     st.controlRail.clearBtn.dataset.sfx = "custom";
     const editorsCol = el("div", "lass-editors-area"), sysRow = el("div", "lass-gj-system-inputs");
     st.editorsColEl = editorsCol;
-    st.matrixA = matrixInput.createMatrixInput({ name: "Matrix A", rows: 3, cols: 3, onEdit: handleEdit, onSolve: solve });
+    st.matrixA = matrixInput.createMatrixInput({ name: "Matrix A", rows: 3, cols: 3, onEdit: handleEdit, onSolve: () => { if (solve() && L().sfx) L().sfx.solve(); } });
     st.matrixA.gridEl.addEventListener("focusout", (e) => {
       if (e.target instanceof HTMLInputElement && !e.target.readOnly) commitSingularityBadgeIfValid();
     });
@@ -843,7 +843,7 @@
     st.bBracketEl.addEventListener("keydown", (e) => {
       if (!(e.target instanceof HTMLInputElement)) return;
       const r = Number(e.target.dataset.row);
-      if (e.key === "Enter") { e.preventDefault(); e.target.value = e.target.value.trim(); solve(); }
+      if (e.key === "Enter") { e.preventDefault(); e.target.value = e.target.value.trim(); if (solve() && L().sfx) L().sfx.solve(); }
       else if (e.key === "ArrowUp" && r > 0) { e.preventDefault(); st.bInputs[r - 1].focus(); st.bInputs[r - 1].select(); }
       else if (e.key === "ArrowDown" && r + 1 < st.bInputs.length) { e.preventDefault(); st.bInputs[r + 1].focus(); st.bInputs[r + 1].select(); }
     });

@@ -67,7 +67,7 @@
   function renderMathText(rawText) {
     const frag = document.createDocumentFragment();
     const s = preprocessMathText(rawText);
-    const tokenRx = /_\{([^}]+)\}|_([A-Za-z0-9,]+)|\^\{([^}]+)\}|\^(\u2212?\d+|-\d+|T|n)|\b([RCxtv])(\d+)\b/g;
+    const tokenRx = /_\{([^}]+)\}|_([A-Za-z0-9,]+)|\^\{([^}]+)\}|\^(\u2212?\d+|-\d+|T|n)|(?:\b|(?<=\d)(?!x))([RCxtv])(\d+)\b/g;
     let last = 0;
     let match;
 
